@@ -1,0 +1,529 @@
+package ru.lanwash.demo.data
+
+import java.time.Instant
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import ru.lanwash.demo.domain.*
+
+@Singleton
+class LocalLanWashRepository @Inject constructor(
+    private val storage: DemoStorage,
+    private val settings: SettingsStore,
+    private val clock: AppClock = AppClock(),
+) : LanWashRepository {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+    private val initialized = CompletableDeferred<Unit>()
+    private val state = MutableStateFlow(AppSnapshot())
+    private var credentials: List<CredentialRow> = emptyList()
+
+    override val snapshot: Flow<AppSnapshot> = combine(state, settings.settings) { data, preferences ->
+        data.copy(currentUserId = preferences.userId, themeMode = preferences.theme)
+    }
+
+    init {
+        scope.launch {
+            try {
+                mutex.withLock {
+                    val stored = storage.load()
+                    if (stored.snapshot.users.isEmpty()) {
+                        val seeded = SnapshotMaintenance.refresh(DemoData.create(clock.now()), clock.now())
+                        val passwords = seeded.users.map { PasswordHasher.create(it.id, DemoData.DEMO_PASSWORD) }
+                        storage.save(PersistentState(seeded, passwords))
+                        credentials = passwords
+                        state.value = seeded
+                    } else {
+                        val fresh = SnapshotMaintenance.refresh(DemoAccounts.complete(stored.snapshot), clock.now())
+                        val repairedCredentials = stored.credentials + fresh.users.filter { user ->
+                            user.id in DemoAccounts.repairedIdentityIds && stored.credentials.none { it.userId == user.id }
+                        }.map { PasswordHasher.create(it.id, DemoData.DEMO_PASSWORD) }
+                        if (fresh != stored.snapshot || repairedCredentials != stored.credentials)
+                            storage.save(PersistentState(fresh, repairedCredentials))
+                        credentials = repairedCredentials
+                        state.value = fresh
+                    }
+                }
+                initialized.complete(Unit)
+            } catch (error: Exception) {
+                state.value = AppSnapshot(ready = true, loadError = "Не удалось открыть локальные данные. Перезапустите приложение.")
+                initialized.completeExceptionally(error)
+            }
+        }
+        scope.launch {
+            try { initialized.await() } catch (_: Exception) { return@launch }
+            while (isActive) {
+                delay(15_000)
+                try {
+                    refreshTime()
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Keep the last committed state and retry maintenance later. */ }
+            }
+        }
+    }
+
+    internal suspend fun refreshTime() = withContext(Dispatchers.Default) {
+        initialized.await()
+        mutex.withLock {
+            val fresh = SnapshotMaintenance.refresh(state.value, clock.now())
+            if (fresh != state.value) withContext(NonCancellable) {
+                storage.save(PersistentState(fresh, credentials))
+                state.value = fresh
+            }
+        }
+    }
+
+    internal suspend fun close() { scope.coroutineContext[Job]?.cancelAndJoin() }
+
+    override suspend fun signInDemo(role: Role) {
+        initialized.await()
+        val id = mutex.withLock {
+            val user = state.value.users.first { it.role == role }
+            checkEmployeeActive(state.value, user)
+            user.id
+        }
+        settings.setUser(id)
+    }
+
+    override suspend fun signIn(phone: String, password: String) {
+        initialized.await()
+        val id = withContext(Dispatchers.Default) {
+            mutex.withLock {
+                val user = state.value.users.find { it.phone == normalizePhone(phone) }
+                val credential = credentials.find { it.userId == user?.id }
+                require(user != null && credential != null && PasswordHasher.matches(password, credential)) { "Неверный телефон или пароль" }
+                checkEmployeeActive(state.value, user)
+                user.id
+            }
+        }
+        settings.setUser(id)
+    }
+
+    override suspend fun register(name: String, phone: String, password: String) {
+        require(name.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
+        require(isValidPhone(phone)) { "Введите российский номер телефона" }
+        require(isValidPassword(password)) { "Используйте от 8 символов, буквы разного регистра и цифры" }
+        val user = transaction { data, _, secrets ->
+            val normalizedPhone = normalizePhone(phone)
+            require(data.users.none { it.phone == normalizedPhone }) { "Этот телефон уже зарегистрирован" }
+            val created = User(newId("user"), name.trim(), normalizedPhone, Role.CLIENT)
+            Triple(data.copy(users = data.users + created), secrets + PasswordHasher.create(created.id, password), created)
+        }
+        settings.setUser(user.id)
+    }
+
+    override suspend fun signOut() = settings.setUser(null)
+    override suspend fun setTheme(mode: ThemeMode) = settings.setTheme(mode)
+
+    override suspend fun updateProfile(name: String, phone: String) = mutate { data, user ->
+        require(name.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
+        require(isValidPhone(phone)) { "Введите российский номер телефона" }
+        val normalized = normalizePhone(phone)
+        require(data.users.none { it.id != user.id && it.phone == normalized }) { "Этот телефон уже зарегистрирован" }
+        data.copy(users = data.users.map { if (it.id == user.id) it.copy(name = name.trim(), phone = normalized) else it },
+            employees = data.employees.map { if (it.userId == user.id) it.copy(name = name.trim(), phone = normalized) else it }) to Unit
+    }
+
+    override suspend fun changePassword(currentPassword: String, newPassword: String) {
+        transaction { data, user, secrets ->
+            val actor = requireUser(data, user)
+            val secret = secrets.find { it.userId == actor.id }
+            require(secret != null && PasswordHasher.matches(currentPassword, secret)) { "Текущий пароль неверен" }
+            require(isValidPassword(newPassword)) { "Используйте от 8 символов, буквы разного регистра и цифры" }
+            Triple(data, secrets.filterNot { it.userId == actor.id } + PasswordHasher.create(actor.id, newPassword), Unit)
+        }
+    }
+
+    override suspend fun createAppointment(washId: String, carId: String, serviceIds: List<String>, startAt: Long, bonusSpend: Int): Appointment = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val wash = requireWash(data, washId)
+        require(wash.type != WashType.SELF_SERVICE) { "На мойке самообслуживания запустите сессию по QR" }
+        require(wash.published && wash.open) { "Мойка сейчас недоступна для записи" }
+        val car = data.cars.find { it.id == carId && it.userId == user.id }
+        require(car != null) { "Выберите свой автомобиль" }
+        val selected = data.services.filter { it.id in serviceIds && it.washId == washId && it.enabled }
+        require(selected.size == serviceIds.distinct().size && selected.count { !it.extra } == 1) { "Выберите одну основную услугу" }
+        val duration = selected.sumOf { it.durationMinutes }
+        val zone = WashTime.zone
+        val day = Instant.ofEpochMilli(startAt).atZone(zone).toLocalDate()
+        val now = clock.now()
+        require(startAt in BookingAvailability.availableSlots(data, washId, day, serviceIds, now, zone)) { "Это время уже занято или недоступно" }
+        require(data.appointments.none { appointment ->
+            appointment.userId == user.id && appointment.status == AppointmentStatus.EXPECTED &&
+                startAt < appointment.startAt + appointment.durationMinutes * 60_000L && appointment.startAt < startAt + duration * 60_000L
+        }) { "У вас уже есть запись на это время" }
+        val total = selected.sumOf { it.price }
+        val balance = spendableBalance(data, user.id, wash.ownerId, now)
+        require(bonusSpend in 0..BonusEngine.maxSpend(total, balance, data.rulesFor(wash.ownerId))) { "Превышен лимит списания или бонусы уже зарезервированы" }
+        val booking = Appointment(newId("booking"), user.id, washId, carId, selected.map { it.id }, startAt,
+            duration, total, bonusSpend = bonusSpend, post = BookingAvailability.availablePost(data, wash, startAt, duration)!!,
+            serviceQuotes = selected.map { BookedService(it.id, it.name, it.price) },
+            carTitle = car.title, carPlate = car.plate, carRegion = car.region,
+            loyaltyRulesQuote = data.rulesFor(wash.ownerId))
+        data.copy(appointments = data.appointments + booking) to booking
+    }
+
+    override suspend fun cancelAppointment(id: String) = mutate { data, user ->
+        val booking = data.appointments.find { it.id == id } ?: error("Запись не найдена")
+        require(booking.userId == user.id || mayManageWash(data, user, booking.washId)) { "Нет доступа к этой записи" }
+        require(booking.status != AppointmentStatus.COMPLETED) { "Завершённую мойку нельзя отменить" }
+        data.copy(appointments = data.appointments.map { if (it.id == id) it.copy(status = AppointmentStatus.CANCELLED) else it }) to Unit
+    }
+
+    override suspend fun completeAppointment(id: String, expectedMoneyPaid: Int?, paymentChannel: PaymentChannel,
+        expectedQuote: AppointmentPaymentQuote?): Appointment = mutate { data, user ->
+        val booking = data.appointments.find { it.id == id } ?: error("Запись не найдена")
+        requireCashier(data, user, booking.washId)
+        if (booking.status == AppointmentStatus.COMPLETED) return@mutate data to booking
+        require(booking.status == AppointmentStatus.EXPECTED) { "Отменённую запись нельзя завершить" }
+        val wash = requireWash(data, booking.washId)
+        val now = clock.now()
+        require(AppointmentSelection.isExpectedToday(booking, now)) { "Подтвердить можно только запись на сегодня" }
+        val quote = data.paymentQuote(booking, now)
+        require(expectedMoneyPaid == null || expectedMoneyPaid == quote.moneyPaid) { "Сумма оплаты изменилась. Откройте подтверждение заново" }
+        require(expectedQuote == null || expectedQuote == quote) { "Условия оплаты изменились. Откройте подтверждение заново" }
+        require(expectedMoneyPaid != null || expectedQuote != null || quote.bonusSpend == booking.bonusSpend) {
+            "Бонусы истекли. Проверьте актуальную сумму оплаты перед подтверждением"
+        }
+        if (booking.subscriptionId != null) {
+            val subscription = data.subscriptions.find { it.id == booking.subscriptionId }
+            require(subscription != null && subscription.userId == booking.userId && subscription.ownerId == wash.ownerId &&
+                subscription.remainingVisits > 0 && subscription.expiresAt > now) { "Абонемент недоступен. Клиент может выбрать оплату на мойке" }
+            val complete = booking.copy(status = AppointmentStatus.COMPLETED, completedAt = now, bonusSpend = 0, cashback = 0)
+            val operation = WalletOperation("payment:${booking.id}", booking.userId, wash.ownerId, OperationType.PAYMENT,
+                0, now, "Мойка по абонементу · ${wash.name}", booking.id, wash.id, user.id, PaymentChannel.SUBSCRIPTION)
+            return@mutate data.copy(
+                appointments = data.appointments.map { if (it.id == id) complete else it },
+                subscriptions = data.subscriptions.map { if (it.id == subscription.id) it.copy(remainingVisits = it.remainingVisits - 1) else it },
+                operations = data.operations + operation,
+            ) to complete
+        }
+        require(paymentChannel in setOf(PaymentChannel.CASHIER, PaymentChannel.CASH, PaymentChannel.CASHIER_CARD)) { "Выберите канал оплаты на кассе" }
+        val quotedRules = booking.loyaltyRulesQuote ?: data.rulesFor(wash.ownerId)
+        val settled = BonusEngine.settle(data, booking.userId, wash.ownerId, wash.id, booking.id,
+            booking.total, quote.bonusSpend, now, "Мойка · ${wash.name}", rulesOverride = quotedRules,
+            actorUserId = user.id, paymentChannel = paymentChannel)
+        val complete = booking.copy(status = AppointmentStatus.COMPLETED, completedAt = now,
+            bonusSpend = quote.bonusSpend, cashback = quote.cashback)
+        settled.copy(appointments = settled.appointments.map { if (it.id == id) complete else it }) to complete
+    }
+
+    override suspend fun addCar(brand: String, model: String, plate: String, region: String): Car = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        require(brand.trim().length in 2..50 && model.trim().length in 2..50 &&
+            brand.none { it.isISOControl() } && model.none { it.isISOControl() }) { "Введите марку и модель от 2 до 50 символов" }
+        val normalizedPlate = normalizePlate(plate)
+        require(isValidPlate(normalizedPlate) && isValidRegion(region)) { "Введите номер в формате А000АА и действующий код региона РФ" }
+        require(data.cars.none { it.userId == user.id && it.plate == normalizedPlate && it.region == region }) { "Этот автомобиль уже добавлен" }
+        val car = Car(newId("car"), user.id, brand.trim(), model.trim(), normalizedPlate, region, data.cars.none { it.userId == user.id })
+        data.copy(cars = data.cars + car) to car
+    }
+
+    override suspend fun setDefaultCar(id: String) = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        require(data.cars.any { it.id == id && it.userId == user.id }) { "Автомобиль не найден" }
+        data.copy(cars = data.cars.map { if (it.userId == user.id) it.copy(isDefault = it.id == id) else it }) to Unit
+    }
+
+    override suspend fun deleteCar(id: String) = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        require(data.cars.any { it.id == id && it.userId == user.id }) { "Автомобиль не найден" }
+        require(data.appointments.none { it.carId == id && it.status == AppointmentStatus.EXPECTED }) { "Сначала отмените активные записи этого автомобиля" }
+        val remaining = data.cars.filterNot { it.id == id }
+        val defaultId = remaining.find { it.userId == user.id && it.isDefault }?.id ?: remaining.find { it.userId == user.id }?.id
+        data.copy(cars = remaining.map { if (it.userId == user.id) it.copy(isDefault = it.id == defaultId) else it }) to Unit
+    }
+
+    override suspend fun startSession(washId: String, post: Int): Session = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val wash = requireWash(data, washId)
+        require(wash.type != WashType.CLASSIC) { "На классическую мойку нужна предварительная запись" }
+        require(wash.published && wash.open && post in 1..wash.posts) { "Пост недоступен" }
+        val active = data.activeSession(user.id)
+        if (active != null) {
+            require(active.washId == washId && active.post == post) { "Сначала завершите текущую сессию" }
+            return@mutate data to active
+        }
+        require(data.sessions.none { it.washId == washId && it.post == post && it.status == SessionStatus.ACTIVE }) { "Этот пост занят" }
+        val now = clock.now()
+        require(data.appointments.none { it.washId == washId && it.post == post && it.isReservationActive(now) }) {
+            "Пост зарезервирован для записи. Выберите другой пост"
+        }
+        val session = Session(newId("session"), user.id, washId, post, now,
+            loyaltyRulesQuote = data.rulesFor(wash.ownerId))
+        data.copy(sessions = data.sessions + session) to session
+    }
+
+    override suspend fun topUpSession(id: String, amount: Int): Session = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val session = data.sessions.find { it.id == id && it.userId == user.id } ?: error("Сессия не найдена")
+        require(session.status == SessionStatus.ACTIVE) { "Сессия уже завершена" }
+        require(amount in 50..10_000) { "Сумма пополнения должна быть от 50 до 10 000 ₽" }
+        require(session.balance <= 100_000 - amount) { "Лимит сессии — 100 000 ₽" }
+        val toppedUp = session.copy(balance = session.balance + amount)
+        val wash = requireWash(data, session.washId)
+        val operation = WalletOperation(newId("topup"), user.id, wash.ownerId, OperationType.TOP_UP, amount,
+            clock.now(), "Пополнение сессии · пост ${session.post}", session.id, wash.id, user.id, PaymentChannel.APPLICATION)
+        data.copy(sessions = data.sessions.map { if (it.id == id) toppedUp else it }, operations = data.operations + operation) to toppedUp
+    }
+
+    override suspend fun finishSession(id: String, bonusSpend: Int): Session = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val session = data.sessions.find { it.id == id && it.userId == user.id } ?: error("Сессия не найдена")
+        if (session.status == SessionStatus.FINISHED) return@mutate data to session
+        val wash = requireWash(data, session.washId)
+        val now = clock.now()
+        val quotedRules = session.loyaltyRulesQuote ?: data.rulesFor(wash.ownerId)
+        val available = spendableBalance(data, user.id, wash.ownerId, now)
+        require(bonusSpend in 0..BonusEngine.maxSpend(session.balance, available, quotedRules)) { "Превышен лимит списания или бонусы зарезервированы" }
+        val settled = if (session.balance > 0) BonusEngine.settle(data, user.id, wash.ownerId, wash.id,
+            session.id, session.balance, bonusSpend, now, "Самообслуживание · пост ${session.post}", rulesOverride = quotedRules,
+            actorUserId = user.id, paymentChannel = PaymentChannel.APPLICATION) else data
+        val finished = session.copy(status = SessionStatus.FINISHED, finishedAt = now, bonusSpend = bonusSpend,
+            cashback = BonusEngine.cashback(session.balance, bonusSpend, quotedRules))
+        settled.copy(sessions = settled.sessions.map { if (it.id == id) finished else it }) to finished
+    }
+
+    override suspend fun createWash(name: String, address: String, type: WashType, posts: Int, taxId: String): Wash = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        require(name.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
+        require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
+        require(posts in 1..20) { "Укажите от 1 до 20 постов" }
+        require(isValidTaxId(taxId.trim())) { "Введите ИНН из 10 или 12 цифр с верной контрольной суммой" }
+        val ownerId = user.ownerId ?: user.id
+        val id = newId("wash")
+        val offset = data.washes.count { it.ownerId == ownerId } * 0.001
+        val wash = Wash(id, ownerId, name.trim(), address.trim(), type, 55.7556 + offset, 37.6002 + offset,
+            posts, posts, 0.0, 0, 0.0, published = false, hours = if (type == WashType.SELF_SERVICE) "Круглосуточно" else "08:00–22:00")
+        val application = BusinessApplication(newId("application"), ownerId, id, wash.name, wash.address, taxId.trim(), posts, type)
+        val services = if (type == WashType.SELF_SERVICE) listOf(
+            Service("$id-pressure", id, "Вода под давлением", "Тариф за минуту", 30, 1),
+            Service("$id-foam", id, "Активная пена", "Тариф за минуту", 40, 1),
+        ) else listOf(
+            Service("$id-basic", id, "Базовая мойка", "Кузов и коврики", 800, 40),
+            Service("$id-complex", id, "Комплексная мойка", "Кузов, салон и воск", 1500, 70),
+            Service("$id-tires", id, "Чернение шин", "Дополнительная услуга", 300, 10, extra = true),
+        )
+        data.copy(washes = data.washes + wash, services = data.services + services, applications = data.applications + application,
+            users = data.users.map { if (it.id == user.id) it.copy(taxId = taxId.trim()) else it }) to wash
+    }
+
+    override suspend fun updateService(id: String, price: Int, enabled: Boolean) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val service = data.services.find { it.id == id } ?: error("Услуга не найдена")
+        require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
+        require(price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
+        data.copy(services = data.services.map { if (it.id == id) it.copy(price = price, enabled = enabled) else it }) to Unit
+    }
+
+    override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val ownerId = user.ownerId ?: user.id
+        val rules = LoyaltyRules(ownerId, cashbackPercent, maxSpendPercent, validityDays)
+        BonusEngine.validateRules(rules)
+        data.copy(rules = data.rules.filterNot { it.ownerId == ownerId } + rules) to Unit
+    }
+
+    override suspend fun addEmployee(washId: String, name: String, position: String, phone: String, temporaryPassword: String): Employee = transaction { data, actor, secrets ->
+        val owner = requireUser(data, actor)
+        requireRole(owner, Role.OWNER)
+        require(mayManageWash(data, owner, washId)) { "Нет доступа к этой мойке" }
+        require(name.trim().length in 2..60 && position.trim().isNotEmpty()) { "Введите имя и должность" }
+        val employeePhone = if (phone.isNotBlank()) normalizePhone(phone) else {
+            var generated = ""
+            repeat(10) {
+                val candidate = "+7900${(1000000..9999999).random()}"
+                if (data.users.none { it.phone == candidate }) { generated = candidate; return@repeat }
+            }
+            generated
+        }
+        require(isValidPhone(employeePhone) && data.users.none { it.phone == employeePhone }) { "Телефон неверен или уже используется" }
+        require(isValidPassword(temporaryPassword)) { "Временный пароль слишком простой" }
+        val id = newId("employee")
+        val employee = Employee(id, owner.ownerId ?: owner.id, washId, name.trim(), position.trim(), phone = employeePhone)
+        val employeeUser = User(id, name.trim(), employeePhone, Role.EMPLOYEE, employee.ownerId, washId)
+        Triple(data.copy(employees = data.employees + employee, users = data.users + employeeUser),
+            secrets + PasswordHasher.create(id, temporaryPassword), employee)
+    }
+
+    override suspend fun setEmployeeActive(id: String, active: Boolean) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val employee = data.employees.find { it.id == id } ?: error("Сотрудник не найден")
+        require(employee.ownerId == (user.ownerId ?: user.id)) { "Нет доступа к этому сотруднику" }
+        data.copy(employees = data.employees.map { if (it.id == id) it.copy(active = active) else it }) to Unit
+    }
+
+    override suspend fun decideApplication(id: String, approve: Boolean, reason: String) = mutate { data, user ->
+        requireRole(user, Role.ADMIN)
+        val application = data.applications.find { it.id == id } ?: error("Заявка не найдена")
+        require(application.status == ApplicationStatus.PENDING) { "Заявка уже рассмотрена" }
+        require(approve || reason.trim().isNotEmpty()) { "Укажите причину отклонения" }
+        data.copy(
+            applications = data.applications.map { if (it.id == id) it.copy(status = if (approve) ApplicationStatus.APPROVED else ApplicationStatus.REJECTED,
+                rejectionReason = if (approve) "" else reason.trim()) else it },
+            washes = data.washes.map { if (it.id == application.washId) it.copy(published = approve) else it },
+        ) to Unit
+    }
+
+    override suspend fun setWashPublished(id: String, published: Boolean) = mutate { data, user ->
+        requireRole(user, Role.ADMIN)
+        requireWash(data, id)
+        require(!published || data.applications.none { it.washId == id && it.status != ApplicationStatus.APPROVED }) { "Сначала одобрите заявку бизнеса" }
+        data.copy(washes = data.washes.map { if (it.id == id) it.copy(published = published) else it }) to Unit
+    }
+
+    override suspend fun resolveComplaint(id: String) = mutate { data, user ->
+        requireRole(user, Role.ADMIN)
+        require(data.complaints.any { it.id == id }) { "Жалоба не найдена" }
+        data.copy(complaints = data.complaints.map { if (it.id == id) it.copy(resolved = true) else it }) to Unit
+    }
+
+    override suspend fun decideReceipt(id: String, approve: Boolean) = mutate { data, user ->
+        val claim = data.receiptClaims.find { it.id == id } ?: error("Заявка по чеку не найдена")
+        requireCashier(data, user, claim.washId)
+        if (claim.approved != null) return@mutate data to Unit
+        val wash = requireWash(data, claim.washId)
+        val now = clock.now()
+        val settled = if (approve) BonusEngine.settle(data, claim.userId, wash.ownerId, wash.id,
+            "receipt:${claim.id}", claim.amount, 0, now, "Оплата по чеку · ${wash.name}",
+            actorUserId = user.id, paymentChannel = PaymentChannel.RECEIPT) else data
+        val earned = settled.operations.find { it.id == "cashback:receipt:${claim.id}" }?.amount ?: 0
+        settled.copy(receiptClaims = settled.receiptClaims.map { if (it.id == id)
+            it.copy(approved = approve, approvedAt = if (approve) now else null, cashback = earned) else it }) to Unit
+    }
+
+    override suspend fun submitReceipt(washId: String, amount: Int, photoPath: String?): ReceiptClaim = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val wash = requireWash(data, washId)
+        require(wash.published && amount in 1..100_000) { "Выберите мойку и укажите сумму до 100 000 ₽" }
+        require(photoPath == null || File(photoPath).isFile) { "Фотография недоступна. Выберите её ещё раз" }
+        val claim = ReceiptClaim(newId("receipt"), user.id, washId, amount, clock.now(), photoPath = photoPath)
+        data.copy(receiptClaims = data.receiptClaims + claim) to claim
+    }
+
+    override suspend fun purchaseSubscription(ownerId: String): Subscription = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        require(data.washes.any { it.ownerId == ownerId && it.published }) { "Сеть моек не найдена" }
+        val subscription = Subscription(newId("subscription"), user.id, ownerId, "10 базовых моек · демо", 10,
+            clock.now() + 30L * BonusEngine.DAY_MILLIS)
+        data.copy(subscriptions = data.subscriptions + subscription) to subscription
+    }
+
+    override suspend fun useSubscription(appointmentId: String, subscriptionId: String): Appointment = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val booking = data.appointments.find { it.id == appointmentId && it.userId == user.id } ?: error("Запись не найдена")
+        require(booking.status == AppointmentStatus.EXPECTED) { "Изменить оплату можно только у ожидающей записи" }
+        if (subscriptionId.isBlank()) {
+            val updated = booking.copy(subscriptionId = null, bonusSpend = 0)
+            return@mutate data.copy(appointments = data.appointments.map { if (it.id == appointmentId) updated else it }) to updated
+        }
+        val wash = requireWash(data, booking.washId)
+        val subscription = data.subscriptions.find { it.id == subscriptionId && it.userId == user.id && it.ownerId == wash.ownerId }
+        require(subscription != null && subscription.expiresAt > clock.now() && booking.startAt < subscription.expiresAt) { "Абонемент не подходит для этой мойки или истёк" }
+        require(booking.serviceIds.size == 1 && booking.total <= 800 && data.services.any { it.id == booking.serviceIds.single() && !it.extra }) {
+            "Абонемент покрывает одну базовую мойку до 800 ₽ без дополнительных услуг"
+        }
+        val reservations = data.appointments.count { it.subscriptionId == subscriptionId && it.isReservationActive(clock.now()) && it.id != appointmentId }
+        require(subscription.remainingVisits > reservations) { "Все оставшиеся мойки уже зарезервированы" }
+        val updated = booking.copy(subscriptionId = subscriptionId, bonusSpend = 0)
+        data.copy(appointments = data.appointments.map { if (it.id == appointmentId) updated else it }) to updated
+    }
+
+    override suspend fun exportOperationsCsv(): String = withContext(Dispatchers.Default) {
+        initialized.await()
+        val userId = settings.settings.first().userId
+        mutex.withLock {
+            val data = state.value
+            val user = requireUser(data, userId)
+            requireRole(user, Role.OWNER)
+            val rows = data.operations.filter { it.ownerId == (user.ownerId ?: user.id) }.sortedByDescending { it.createdAt }
+            buildString {
+                append("id;дата;тип;сумма_руб;клиент;мойка;описание;исполнитель_id;канал\n")
+                rows.forEach { entry ->
+                    val customer = data.users.find { it.id == entry.userId }?.name.orEmpty()
+                    val wash = data.washes.find { it.id == entry.washId }?.name.orEmpty()
+                    append(listOf(entry.id, Instant.ofEpochMilli(entry.createdAt).toString(), entry.type.title,
+                        entry.amount.toString(), customer, wash, entry.description, entry.actorUserId.orEmpty(), entry.paymentChannel.name).joinToString(";") { csv(it) })
+                    append('\n')
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> mutate(action: (AppSnapshot, User) -> Pair<AppSnapshot, T>): T = transaction { data, actor, secrets ->
+        val (updated, result) = action(data, requireUser(data, actor))
+        Triple(updated, secrets, result)
+    }
+
+    private suspend fun <T> transaction(action: (AppSnapshot, String?, List<CredentialRow>) -> Triple<AppSnapshot, List<CredentialRow>, T>): T = withContext(Dispatchers.IO) {
+        initialized.await()
+        mutex.withLock {
+            val fresh = SnapshotMaintenance.refresh(state.value, clock.now())
+            val actor = settings.settings.first().userId
+            val (changed, updatedCredentials, result) = action(fresh, actor, credentials)
+            val updated = SnapshotMaintenance.refresh(changed, clock.now())
+            currentCoroutineContext().ensureActive()
+            // Room may commit before returning to a cancelled caller. Publish that exact
+            // committed aggregate even if the screen's ViewModel was destroyed meanwhile.
+            withContext(NonCancellable) {
+                storage.save(PersistentState(updated, updatedCredentials))
+                credentials = updatedCredentials
+                state.value = updated
+            }
+            result
+        }
+    }
+
+    private fun requireUser(data: AppSnapshot, id: String?): User {
+        val user = data.users.find { it.id == id } ?: error("Войдите в аккаунт")
+        checkEmployeeActive(data, user)
+        return user
+    }
+
+    private fun checkEmployeeActive(data: AppSnapshot, user: User) {
+        require(user.role != Role.EMPLOYEE || data.employees.any { it.userId == user.id && it.active }) { "Доступ сотрудника отключён" }
+    }
+
+    private fun requireRole(user: User, role: Role) = require(user.role == role) { "Действие недоступно для вашей роли" }
+    private fun requireCashier(data: AppSnapshot, user: User, washId: String) {
+        requireRole(user, Role.EMPLOYEE)
+        require(mayManageWash(data, user, washId)) { "Подтверждать оплату и чеки может только сотрудник этой мойки" }
+    }
+    private fun requireWash(data: AppSnapshot, id: String): Wash = data.washes.find { it.id == id } ?: error("Мойка не найдена")
+    private fun mayManageWash(data: AppSnapshot, user: User, washId: String): Boolean = when (user.role) {
+        Role.OWNER -> data.washes.any { it.id == washId && it.ownerId == (user.ownerId ?: user.id) }
+        Role.EMPLOYEE -> user.washId == washId && data.employees.any { it.userId == user.id && it.active }
+        else -> false
+    }
+
+    private fun spendableBalance(data: AppSnapshot, userId: String, ownerId: String, now: Long): Int {
+        return data.availableBonusBalance(userId, ownerId, now)
+    }
+
+    private fun newId(prefix: String) = "$prefix-${UUID.randomUUID()}"
+    private fun csv(text: String): String {
+        val safe = if (text.startsWith("=") || text.startsWith("+") || text.startsWith("-") || text.startsWith("@")) "'$text" else text
+        return "\"${safe.replace("\"", "\"\"")}\""
+    }
+}

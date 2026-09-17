@@ -1,0 +1,67 @@
+package ru.lanwash.demo.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import ru.lanwash.demo.domain.ThemeMode
+
+private val Context.lanWashPreferences by preferencesDataStore(name = "lanwash_settings")
+
+internal data class AppSettings(val userId: String? = null, val theme: ThemeMode = ThemeMode.SYSTEM)
+
+@Singleton
+open class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
+    private val store = context.lanWashPreferences
+    private val userKey = stringPreferencesKey("current_user")
+    private val themeKey = stringPreferencesKey("theme_mode")
+    private val deliveredRemindersKey = stringSetPreferencesKey("delivered_visit_reminders")
+    internal val settings = store.data.catch { error ->
+        if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+    }.map { preferences ->
+        AppSettings(preferences[userKey], runCatching { ThemeMode.valueOf(preferences[themeKey].orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
+    }
+
+    internal suspend fun setUser(id: String?) {
+        withReminderDelivery {
+            store.edit { preferences -> if (id == null) preferences.remove(userKey) else preferences[userKey] = id }
+        }
+    }
+
+    internal suspend fun setTheme(mode: ThemeMode) {
+        store.edit { it[themeKey] = mode.name }
+    }
+
+    internal suspend fun deliveredReminders(): Set<String> = store.data.first()[deliveredRemindersKey].orEmpty()
+
+    /** Record only after posting. Existing records from previous versions remain delivered. */
+    internal open suspend fun claimReminder(key: String): Boolean {
+        var claimed = false
+        store.edit { preferences ->
+            val delivered = preferences[deliveredRemindersKey].orEmpty()
+            if (key !in delivered) {
+                preferences[deliveredRemindersKey] = delivered + key
+                claimed = true
+            }
+        }
+        return claimed
+    }
+
+    /** Account switches, cancellation and posting must observe the same delivery order. */
+    internal suspend fun <T> withReminderDelivery(block: suspend () -> T): T = reminderDeliveryMutex.withLock { block() }
+
+    private companion object {
+        // DataStore is shared by context, including independently constructed SettingsStore instances.
+        val reminderDeliveryMutex = Mutex()
+    }
+}
