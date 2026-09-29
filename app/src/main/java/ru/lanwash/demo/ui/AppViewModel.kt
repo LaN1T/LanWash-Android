@@ -1,0 +1,70 @@
+package ru.lanwash.demo.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.notifications.ReminderCoordinator
+import javax.inject.Inject
+
+@HiltViewModel
+class AppViewModel @Inject constructor(private val repository: LanWashRepository, private val reminders: ReminderCoordinator) : ViewModel() {
+    val state = repository.snapshot.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSnapshot())
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+    private val _loading = MutableStateFlow(false)
+    val loading = _loading.asStateFlow()
+    private val _bookingId = MutableStateFlow<String?>(null)
+    val bookingId = _bookingId.asStateFlow()
+    init {
+        viewModelScope.launch {
+            repository.snapshot.filter { it.ready && it.loadError == null }
+                .distinctUntilChangedBy { snapshot ->
+                    Triple(snapshot.currentUserId, snapshot.currentUser?.role,
+                        snapshot.appointments.map { Triple(it.id, it.status, it.startAt) })
+                }.collect { snapshot ->
+                    try { withContext(Dispatchers.IO) { reminders.reconcile(snapshot) } }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { /* Booking data stays available if OS scheduling fails. */ }
+                }
+        }
+    }
+    fun reconcileReminders() {
+        viewModelScope.launch {
+            try {
+                val snapshot = repository.snapshot.first { it.ready }
+                withContext(Dispatchers.IO) { reminders.reconcile(snapshot) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* A later resume can retry OS scheduling. */ }
+        }
+    }
+    fun clearError() { _error.value = null }
+    fun resetBooking() { _bookingId.value = null; clearError() }
+    fun fail(message: String) { _error.value = message }
+    fun action(onSuccess: () -> Unit = {}, block: suspend LanWashRepository.() -> Unit): Boolean {
+        if (_loading.value) {
+            _error.value = "Дождитесь завершения текущего действия и попробуйте снова"
+            return false
+        }
+        // Reserve the action synchronously: a second tap cannot enqueue another mutation.
+        _loading.value = true
+        _error.value = null
+        viewModelScope.launch {
+            try { repository.block(); onSuccess() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { _error.value = e.message ?: "Не удалось выполнить действие" }
+            finally { _loading.value = false }
+        }
+        return true
+    }
+    fun book(washId: String, carId: String, services: List<String>, startAt: Long, bonus: Int, onCreated: (Appointment) -> Unit) = action {
+        val booking = createAppointment(washId, carId, services, startAt, bonus)
+        _bookingId.value = booking.id; onCreated(booking)
+    }
+    fun start(washId: String, post: Int, onStarted: () -> Unit) = action { startSession(washId, post); onStarted() }
+}
