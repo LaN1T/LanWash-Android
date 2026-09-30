@@ -1,0 +1,631 @@
+package ru.lanwash.demo.data
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import java.time.LocalDate
+import java.time.ZoneId
+import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.notifications.ReminderPolicy
+import kotlinx.serialization.json.Json
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [28])
+class LocalRepositoryTest {
+    private lateinit var database: DemoDatabase
+    private lateinit var storage: DemoStorage
+    private lateinit var settings: SettingsStore
+    private lateinit var repo: LocalLanWashRepository
+    private lateinit var clock: TestClock
+    private val repositories = mutableListOf<LocalLanWashRepository>()
+
+    private class TestClock(var millis: Long) : AppClock() {
+        override fun now(): Long = millis
+    }
+
+    @Before fun setUp() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, DemoDatabase::class.java).build()
+        storage = DemoStorage(database)
+        settings = SettingsStore(context)
+        clock = TestClock(System.currentTimeMillis())
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        repo.signOut()
+    }
+
+    @After fun tearDown() = runBlocking { repositories.forEach { it.close() }; database.close() }
+    private suspend fun data(): AppSnapshot = repo.snapshot.first { it.ready }
+    private suspend fun createRepository(testStorage: DemoStorage = storage): LocalLanWashRepository {
+        repositories.forEach { it.close() }
+        return LocalLanWashRepository(testStorage, settings, clock).also { repositories += it }
+    }
+
+    @Test fun seedIncludesAllThreeWashTypesAndFourRoles() = runBlocking {
+        val snapshot = data()
+        assertEquals(WashType.entries.toSet(), snapshot.washes.filter { it.published }.map { it.type }.toSet())
+        assertEquals(Role.entries.toSet(), snapshot.users.map { it.role }.toSet())
+    }
+
+    @Test fun simultaneousPaymentConfirmationIsIdempotent() = runBlocking {
+        clock.millis = data().appointments.single { it.id == "appointment-demo" }.startAt
+        repo.signInDemo(Role.EMPLOYEE)
+        coroutineScope { (1..5).map { async { repo.completeAppointment("appointment-demo") } }.awaitAll() }
+        val snapshot = data()
+        val completed = snapshot.appointments.single { it.id == "appointment-demo" }
+        assertEquals(AppointmentStatus.COMPLETED, completed.status)
+        assertEquals(156, completed.cashback)
+        assertEquals(1, snapshot.operations.count { it.id == "payment:appointment-demo" })
+        assertEquals(1, snapshot.bonusLots.count { it.id == "cashback:appointment-demo" })
+        assertEquals(1156, snapshot.walletBalance("client", "owner", clock.now()))
+    }
+
+    @Test fun cashierCannotConfirmFutureOrPastDayButCompletedRetriesStayIdempotent() = runBlocking {
+        val visit = data().appointments.single { it.id == "appointment-demo" }
+        repo.signInDemo(Role.EMPLOYEE)
+        assertTrue(runCatching { repo.completeAppointment(visit.id) }.isFailure)
+        clock.millis = visit.startAt + BonusEngine.DAY_MILLIS
+        assertTrue(runCatching { repo.completeAppointment(visit.id) }.isFailure)
+        assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == visit.id }.status)
+        assertTrue(data().operations.none { it.id == "payment:${visit.id}" })
+        clock.millis = visit.startAt
+        val completed = repo.completeAppointment(visit.id)
+        clock.millis += BonusEngine.DAY_MILLIS
+        assertEquals(completed, repo.completeAppointment(visit.id))
+        assertEquals(1, data().operations.count { it.id == "payment:${visit.id}" })
+    }
+
+    @Test fun activeSessionAndBalanceRestoreFromRoom() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val active = repo.startSession("tverskaya", 1)
+        repo.topUpSession(active.id, 300)
+        val restored = createRepository(DemoStorage(database))
+        val snapshot = withTimeout(30_000) { restored.snapshot.first { it.ready } }
+        assertEquals("client", snapshot.currentUser?.id)
+        assertEquals(active.id, snapshot.activeSession("client")?.id)
+        assertEquals(300, snapshot.activeSession("client")?.balance)
+    }
+
+    @Test fun finishedSessionAwardsOnceAndAllowsNewSession() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val session = repo.startSession("tverskaya", 1)
+        assertEquals(session.id, repo.startSession("tverskaya", 1).id)
+        repo.topUpSession(session.id, 300)
+        val finished = repo.finishSession(session.id, 90)
+        assertEquals(21, finished.cashback)
+        assertEquals(finished, repo.finishSession(session.id, 90))
+        assertEquals(1, data().operations.count { it.id == "cashback:${session.id}" })
+        assertNotEquals(session.id, repo.startSession("tverskaya", 1).id)
+    }
+
+    @Test fun activeSessionKeepsLoyaltyPromiseAfterOwnerChangesRulesAndRestart() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val session = repo.startSession("tverskaya", 1)
+        repo.topUpSession(session.id, 300)
+        repo.signInDemo(Role.OWNER)
+        repo.updateLoyaltyRules(20, 50, 7)
+        repo.signInDemo(Role.CLIENT)
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        assertEquals(LoyaltyRules("owner"), data().activeSession("client")?.loyaltyRulesQuote)
+        assertTrue(runCatching { repo.finishSession(session.id, 91) }.isFailure)
+        val finished = repo.finishSession(session.id, 90)
+        assertEquals(21, finished.cashback)
+        val lot = data().bonusLots.single { it.id == "cashback:${session.id}" }
+        assertEquals(90 * BonusEngine.DAY_MILLIS, lot.expiresAt - lot.createdAt)
+        val next = repo.startSession("tverskaya", 1)
+        assertEquals(LoyaltyRules("owner", 20, 50, 7), next.loyaltyRulesQuote)
+        repo.topUpSession(next.id, 300)
+        assertEquals(30, repo.finishSession(next.id, 150).cashback)
+    }
+
+    @Test fun sessionsStoredBeforeLoyaltySnapshotRemainReadable() = runBlocking {
+        val legacy = Session("legacy-session", "client", "tverskaya", 1, System.currentTimeMillis(), balance = 200)
+        val stored = storage.load()
+        storage.save(stored.copy(snapshot = stored.snapshot.copy(sessions = stored.snapshot.sessions + legacy)))
+        database.dao().insertSessions(listOf(SessionRow(legacy.id,
+            """{"id":"legacy-session","userId":"client","washId":"tverskaya","post":1,"startedAt":${legacy.startedAt},"balance":200}""")))
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        repo.signInDemo(Role.CLIENT)
+        assertNull(data().activeSession("client")?.loyaltyRulesQuote)
+        assertEquals(20, repo.finishSession(legacy.id, 0).cashback)
+    }
+
+    @Test fun clientCannotConfirmPaymentsOrChangeOwnerRules() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.completeAppointment("appointment-demo") }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { repo.updateLoyaltyRules(20, 40, 30) }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == "appointment-demo" }.status)
+    }
+
+    @Test fun newEmployeeCanSignInAndDisabledEmployeeCannotWrite() = runBlocking {
+        repo.signInDemo(Role.OWNER)
+        val employee = repo.addEmployee("arbat", "Сергей", "Кассир", "+79991234567", "WashPass2026!")
+        repo.signOut()
+        repo.signIn("8 999 123-45-67", "WashPass2026!")
+        assertEquals(employee.id, data().currentUser?.id)
+        repo.signInDemo(Role.OWNER)
+        repo.setEmployeeActive(employee.id, false)
+        repo.signOut()
+        assertTrue(runCatching { repo.signIn("+79991234567", "WashPass2026!") }.isFailure)
+    }
+
+    @Test fun registrationHashesPasswordAndRejectsDuplicatePhone() = runBlocking {
+        repo.register("Николай", "+79991112233", "NewPass2026!")
+        val user = data().currentUser!!
+        val secret = database.dao().credentials().single { it.userId == user.id }
+        assertNotEquals("NewPass2026!", secret.hash)
+        assertTrue(secret.salt.isNotEmpty())
+        assertTrue(runCatching { repo.register("Другой", "8 (999) 111-22-33", "NewPass2026!") }.isFailure)
+        repo.changePassword("NewPass2026!", "Updated2026!")
+        repo.signOut()
+        assertTrue(runCatching { repo.signIn("+79991112233", "NewPass2026!") }.isFailure)
+        repo.signIn("+79991112233", "Updated2026!")
+        assertEquals(user.id, data().currentUser?.id)
+    }
+
+    @Test fun bookingsKeepQuotedPriceWhenOwnerChangesServicePrice() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
+        repo.signInDemo(Role.OWNER)
+        repo.updateService("arbat-basic", 1000, true)
+        assertEquals(800, data().appointments.single { it.id == booking.id }.total)
+        assertEquals(800, data().appointments.single { it.id == booking.id }.serviceQuotes.single().price)
+        assertEquals(1000, data().services.single { it.id == "arbat-basic" }.price)
+    }
+
+    @Test fun duplicateReceiptReviewCannotAwardTwice() = runBlocking {
+        repo.signInDemo(Role.EMPLOYEE)
+        repo.decideReceipt("receipt-demo-1", true)
+        repo.decideReceipt("receipt-demo-1", true)
+        assertEquals(1, data().operations.count { it.id == "cashback:receipt:receipt-demo-1" })
+        assertEquals(true, data().receiptClaims.single { it.id == "receipt-demo-1" }.approved)
+    }
+
+    @Test fun moderationPersistsDecisionAndGatesPublication() = runBlocking {
+        repo.signInDemo(Role.ADMIN)
+        assertTrue(runCatching { repo.setWashPublished("aqua", true) }.isFailure)
+        repo.decideApplication("application-aqua", false, "Нужны реквизиты организации")
+        val snapshot = data()
+        assertEquals(ApplicationStatus.REJECTED, snapshot.applications.single().status)
+        assertEquals("Нужны реквизиты организации", snapshot.applications.single().rejectionReason)
+        assertFalse(snapshot.washes.single { it.id == "aqua" }.published)
+    }
+
+    @Test fun ownerCreatesUnpublishedWashAndModerationApplicationTogether() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.createWash("Новая мойка", "Москва, улица Садовая, 2", WashType.COMBINED, 4) }.isFailure)
+        repo.signInDemo(Role.OWNER)
+        val wash = repo.createWash("Новая мойка", "Москва, улица Садовая, 2", WashType.COMBINED, 4, "7700000009")
+        val snapshot = data()
+        assertFalse(wash.published)
+        assertEquals("owner", wash.ownerId)
+        assertEquals(ApplicationStatus.PENDING, snapshot.applications.single { it.washId == wash.id }.status)
+        assertTrue(snapshot.services.any { it.washId == wash.id && !it.extra })
+        repo.signInDemo(Role.ADMIN)
+        repo.decideApplication(snapshot.applications.single { it.washId == wash.id }.id, true)
+        assertTrue(data().washes.single { it.id == wash.id }.published)
+    }
+
+    @Test fun subscriptionOnlyConsumesVisitAtCompletionAndCannotAwardCashback() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start, 120)
+        val selected = repo.useSubscription(booking.id, "subscription-demo")
+        assertEquals(0, selected.moneyPaid)
+        assertEquals(0, selected.bonusSpend)
+        assertEquals(7, data().subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+        clock.millis = booking.startAt
+        repo.signInDemo(Role.EMPLOYEE)
+        val completed = repo.completeAppointment(booking.id)
+        repo.completeAppointment(booking.id)
+        val snapshot = data()
+        assertEquals(0, completed.moneyPaid)
+        assertEquals(0, completed.cashback)
+        assertEquals(6, snapshot.subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+        assertEquals(1240, snapshot.walletBalance("client", "owner", clock.now()))
+        assertEquals(1, snapshot.operations.count { it.sourceId == booking.id })
+    }
+
+    @Test fun subscriptionRejectsIneligibleServicesAndCanSwitchBackToCash() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.useSubscription("appointment-demo", "subscription-demo") }.isFailure)
+        assertTrue(runCatching { repo.useSubscription("appointment-today-2", "subscription-demo") }.isFailure)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
+        val otherNetwork = repo.purchaseSubscription("owner-shine")
+        assertTrue(runCatching { repo.useSubscription(booking.id, otherNetwork.id) }.isFailure)
+        repo.useSubscription(booking.id, "subscription-demo")
+        val cash = repo.useSubscription(booking.id, "")
+        assertNull(cash.subscriptionId)
+        assertEquals(800, cash.moneyPaid)
+        clock.millis = booking.startAt
+        repo.signInDemo(Role.EMPLOYEE)
+        assertEquals(80, repo.completeAppointment(booking.id).cashback)
+        assertEquals(7, data().subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+    }
+
+    @Test fun cancellingSubscriptionBookingDoesNotConsumeVisit() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
+        repo.useSubscription(booking.id, "subscription-demo")
+        repo.cancelAppointment(booking.id)
+        assertEquals(7, data().subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+        repo.signInDemo(Role.EMPLOYEE)
+        assertTrue(runCatching { repo.completeAppointment(booking.id) }.isFailure)
+        assertEquals(7, data().subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+    }
+
+    @Test fun receiptPhotoPathSurvivesStorageRoundTrip() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val photo = File.createTempFile("receipt", ".jpg", context.filesDir)
+        try {
+            photo.writeBytes(byteArrayOf(1, 2, 3))
+            val claim = repo.submitReceipt("arbat", 800, photo.absolutePath)
+            assertEquals(photo.absolutePath, storage.load().snapshot.receiptClaims.single { it.id == claim.id }.photoPath)
+            assertTrue(runCatching { repo.submitReceipt("arbat", 800, "${context.filesDir}/missing.jpg") }.isFailure)
+        } finally { photo.delete() }
+    }
+
+    @Test fun unreadableDataShowsLoadErrorAndPreservesDatabase() = runBlocking {
+        database.dao().insertUsers(listOf(UserRow("client", "invalid-json")))
+        val restored = createRepository(DemoStorage(database))
+        val snapshot = withTimeout(30_000) { restored.snapshot.first { it.ready } }
+        assertNotNull(snapshot.loadError)
+        assertEquals("invalid-json", database.dao().users().single { it.id == "client" }.payload)
+        assertTrue(runCatching { restored.signInDemo(Role.CLIENT) }.isFailure)
+    }
+
+    @Test fun bookedLoyaltyPromiseSurvivesOwnerRuleChanges() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val day = LocalDate.now(zone).plusDays(2)
+        val first = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 240)
+        repo.signInDemo(Role.OWNER)
+        repo.updateLoyaltyRules(2, 10, 1)
+        repo.signInDemo(Role.CLIENT)
+        val second = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), 80)
+        assertEquals(30, first.loyaltyRulesQuote?.maxSpendPercent)
+        assertEquals(10, second.loyaltyRulesQuote?.maxSpendPercent)
+        clock.millis = first.startAt
+        repo.signInDemo(Role.EMPLOYEE)
+        val firstComplete = repo.completeAppointment(first.id)
+        val secondComplete = repo.completeAppointment(second.id)
+        assertEquals(56, firstComplete.cashback)
+        assertEquals(14, secondComplete.cashback)
+        val firstLot = data().bonusLots.single { it.id == "cashback:${first.id}" }
+        val secondLot = data().bonusLots.single { it.id == "cashback:${second.id}" }
+        assertEquals(firstComplete.completedAt!! + 90L * BonusEngine.DAY_MILLIS, firstLot.expiresAt)
+        assertEquals(secondComplete.completedAt!! + BonusEngine.DAY_MILLIS, secondLot.expiresAt)
+    }
+
+    @Test fun manualCarBrandAndModelAreAcceptedAlongsideCatalog() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val car = repo.addCar(" Lucid ", " Air ", "A123AA", "77")
+        assertEquals("Lucid", car.brand)
+        assertEquals("Air", car.model)
+        assertEquals("А123АА", car.plate)
+        assertTrue(runCatching { repo.addCar("L", "Air", "A124AA", "77") }.isFailure)
+        assertTrue(runCatching { repo.addCar("Lucid\n", "Air", "A124AA", "77") }.isFailure)
+    }
+
+    @Test fun selfServiceCannotStartOnPostOccupiedByCurrentAppointment() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val now = System.currentTimeMillis()
+        val blocker = Appointment("booking-current", "client-2", "arbat", "bmw", listOf("arbat-basic"), now - 60_000, 40, 800, post = 1)
+        storage.save(PersistentState(data().copy(appointments = data().appointments + blocker), database.dao().credentials()))
+        val restored = createRepository(DemoStorage(database))
+        withTimeout(30_000) { restored.snapshot.first { it.ready } }
+        assertTrue(runCatching { restored.startSession("arbat", 1) }.isFailure)
+        assertEquals(4, restored.startSession("arbat", 4).post)
+    }
+
+    @Test fun reminderClaimIsExclusiveAndRoomReflectsPaymentBeforeWorkerCheck() = runBlocking {
+        val key = "claim-test:${java.util.UUID.randomUUID()}"
+        val claims = coroutineScope { (1..5).map { async { settings.claimReminder(key) } }.awaitAll() }
+        assertEquals(1, claims.count { it })
+        clock.millis = data().appointments.single { it.id == "appointment-demo" }.startAt
+        repo.signInDemo(Role.EMPLOYEE)
+        repo.completeAppointment("appointment-demo")
+        val restoredSettings = SettingsStore(ApplicationProvider.getApplicationContext())
+        assertFalse(restoredSettings.claimReminder(key))
+        val row = database.dao().appointment("appointment-demo")!!
+        val persisted = Json.decodeFromString<Appointment>(row.payload)
+        assertFalse(ReminderPolicy.shouldNotify(persisted, persisted.startAt, System.currentTimeMillis()))
+    }
+
+    @Test fun cancellationAfterRoomCommitCannotMakeNextMutationOverwriteCommittedData() = runBlocking {
+        val committed = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val pausingStorage = object : DemoStorage(database) {
+            var pauseNextSave = true
+            override suspend fun save(state: PersistentState) {
+                super.save(state)
+                if (pauseNextSave) {
+                    pauseNextSave = false
+                    committed.complete(Unit)
+                    release.await()
+                }
+            }
+        }
+        val isolated = createRepository(pausingStorage)
+        withTimeout(30_000) { isolated.snapshot.first { it.ready } }
+        isolated.signInDemo(Role.CLIENT)
+        val first = async { isolated.addCar("Lucid", "Air", "А125АА", "77") }
+        withTimeout(30_000) { committed.await() }
+        first.cancel()
+        release.complete(Unit)
+        withTimeout(30_000) { first.join() }
+        isolated.addCar("Tesla", "Model S", "А126АА", "77")
+        val persisted = storage.load().snapshot.cars
+        assertTrue(persisted.any { it.plate == "А125АА" })
+        assertTrue(persisted.any { it.plate == "А126АА" })
+    }
+
+    @Test fun classicWashHasAWorkingCashierAndIndependentOwnerAccount() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("petrovka", "camry", listOf("petrovka-basic"), start, 160)
+        clock.millis = start
+        repo.signIn("+79000000009", DemoData.DEMO_PASSWORD)
+        val quote = data().paymentQuote(booking, clock.now())
+        val completed = repo.completeAppointment(booking.id, expectedQuote = quote, paymentChannel = PaymentChannel.CASHIER_CARD)
+        assertEquals(44, completed.cashback)
+        assertEquals(304, data().walletBalance("client", "owner-shine", clock.now()))
+        val payment = data().operations.single { it.id == "payment:${booking.id}" }
+        assertEquals("employee-shine", payment.actorUserId)
+        assertEquals(PaymentChannel.CASHIER_CARD, payment.paymentChannel)
+        repo.signIn("+79000000007", DemoData.DEMO_PASSWORD)
+        assertEquals("owner-shine", data().currentUser?.ownerId)
+        assertTrue(repo.exportOperationsCsv().contains(booking.id))
+    }
+
+    @Test fun approvedDemoWashHasOwnerAndCashierWithoutRecreatingItsApplication() = runBlocking {
+        repo.signInDemo(Role.ADMIN)
+        repo.decideApplication("application-aqua", true)
+        repo.signIn("+79000000008", DemoData.DEMO_PASSWORD)
+        assertEquals("owner-aqua", data().currentUser?.ownerId)
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("aqua", "camry", listOf("aqua-basic"), start)
+        clock.millis = start
+        repo.signIn("+79000000010", DemoData.DEMO_PASSWORD)
+        assertEquals(AppointmentStatus.COMPLETED, repo.completeAppointment(booking.id).status)
+    }
+
+    @Test fun missingBuiltInAccountsAreRepairedWithoutResettingUserDataPasswordsOrAccess() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        repo.changePassword(DemoData.DEMO_PASSWORD, "PreservedPass2026!")
+        repo.register("Другой клиент", "+79990007788", "Independent2026!")
+        val customId = data().currentUserId
+        repo.close()
+        val stored = storage.load()
+        val legacy = stored.snapshot.copy(
+            users = stored.snapshot.users.filterNot { it.id in DemoAccounts.repairedIdentityIds }
+                .map { if (it.id == customId) it.copy(phone = "+79000000009") else it },
+            employees = stored.snapshot.employees.filterNot { it.id in setOf("employee-shine", "employee-aqua") }
+                .map { if (it.id == "employee-manager") it.copy(active = false) else it },
+        )
+        storage.save(stored.copy(snapshot = legacy, credentials = stored.credentials.filterNot { it.userId in DemoAccounts.repairedIdentityIds }))
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        val repaired = data()
+        assertEquals(legacy.appointments, repaired.appointments)
+        assertEquals(legacy.bonusLots, repaired.bonusLots)
+        assertEquals(legacy.operations, repaired.operations)
+        assertEquals(customId, repaired.currentUserId)
+        assertEquals("+79000000009", repaired.users.single { it.id == customId }.phone)
+        assertFalse(repaired.employees.single { it.id == "employee-manager" }.active)
+        assertEquals(repaired.users.size, repaired.users.map { it.phone }.distinct().size)
+        val cashier = repaired.users.single { it.id == "employee-shine" }
+        assertNotEquals("+79000000009", cashier.phone)
+        repo.signIn("+79000000009", "Independent2026!")
+        assertEquals(customId, data().currentUserId)
+        repo.signIn("+79851955116", "PreservedPass2026!")
+        repo.signIn(cashier.phone, DemoData.DEMO_PASSWORD)
+        repo.close()
+        val firstCredentials = storage.load().credentials
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        assertEquals(firstCredentials, storage.load().credentials)
+        assertEquals(1, data().users.count { it.id == "employee-shine" })
+    }
+
+    @Test fun missingBuiltInWashOwnerServicesAndRulesAreRestoredWithoutReseed() = runBlocking {
+        assertEquals("АкваСим · Газопровод", data().washes.single { it.id == "akvasim" }.name)
+        repo.close()
+        val stored = storage.load()
+        val legacy = stored.snapshot.copy(
+            users = stored.snapshot.users.filterNot { it.id == "owner-akvasim" },
+            washes = stored.snapshot.washes.filterNot { it.id == "akvasim" },
+            services = stored.snapshot.services.filterNot { it.washId == "akvasim" },
+            rules = stored.snapshot.rules.filterNot { it.ownerId == "owner-akvasim" },
+        )
+        storage.save(stored.copy(snapshot = legacy, credentials = stored.credentials.filterNot { it.userId == "owner-akvasim" }))
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        val repaired = data()
+        val wash = repaired.washes.single { it.id == "akvasim" }
+        assertEquals("owner-akvasim", wash.ownerId)
+        assertEquals(WashType.CLASSIC, wash.type)
+        assertTrue(wash.published)
+        assertEquals(55.59105, wash.latitude, 0.00001)
+        assertEquals(37.60225, wash.longitude, 0.00001)
+        assertEquals(setOf("akvasim-complex", "akvasim-standard"),
+            repaired.services.filter { it.washId == "akvasim" }.map { it.id }.toSet())
+        assertEquals(1800, repaired.services.single { it.id == "akvasim-complex" }.price)
+        assertEquals(60, repaired.services.single { it.id == "akvasim-complex" }.durationMinutes)
+        assertEquals(1200, repaired.services.single { it.id == "akvasim-standard" }.price)
+        assertEquals(25, repaired.services.single { it.id == "akvasim-standard" }.durationMinutes)
+        assertEquals(LoyaltyRules("owner-akvasim"), repaired.rules.single { it.ownerId == "owner-akvasim" })
+        repo.signIn("+79000000011", DemoData.DEMO_PASSWORD)
+        assertEquals("owner-akvasim", data().currentUser?.ownerId)
+    }
+
+    @Test fun ownerAndOtherBranchCashierCannotConfirmMoneyOrReceipt() = runBlocking {
+        clock.millis = data().appointments.single { it.id == "appointment-demo" }.startAt
+        repo.signInDemo(Role.OWNER)
+        assertTrue(runCatching { repo.completeAppointment("appointment-demo") }.isFailure)
+        assertTrue(runCatching { repo.decideReceipt("receipt-demo-1", true) }.isFailure)
+        repo.signIn("+79000000009", DemoData.DEMO_PASSWORD)
+        assertTrue(runCatching { repo.completeAppointment("appointment-demo") }.isFailure)
+        assertTrue(runCatching { repo.decideReceipt("receipt-demo-1", true) }.isFailure)
+        assertTrue(data().operations.none { it.id == "payment:appointment-demo" })
+        assertNull(data().receiptClaims.single { it.id == "receipt-demo-1" }.approved)
+    }
+
+    @Test fun expiredReservedBonusesRequireTheCashierToApproveTheNewQuote() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start, 240)
+        repo.close()
+        val stored = storage.load()
+        val lots = stored.snapshot.bonusLots.map { if (it.userId == "client" && it.ownerId == "owner")
+            it.copy(expiresAt = start - 1) else it }
+        storage.save(stored.copy(snapshot = stored.snapshot.copy(bonusLots = lots)))
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        val oldQuote = data().paymentQuote(booking, clock.now())
+        assertEquals(560, oldQuote.moneyPaid)
+        clock.millis = start
+        repo.signInDemo(Role.EMPLOYEE)
+        assertTrue(runCatching { repo.completeAppointment(booking.id, expectedQuote = oldQuote) }.isFailure)
+        assertTrue(runCatching { repo.completeAppointment(booking.id) }.isFailure)
+        assertTrue(data().operations.none { it.id == "payment:${booking.id}" })
+        val newQuote = data().paymentQuote(booking, clock.now())
+        assertEquals(800, newQuote.moneyPaid)
+        val completed = repo.completeAppointment(booking.id, expectedQuote = newQuote)
+        assertEquals(0, completed.bonusSpend)
+        assertEquals(80, completed.cashback)
+        assertEquals(800, data().operations.single { it.id == "payment:${booking.id}" }.amount)
+    }
+
+    @Test fun aZeroMoneyQuoteCannotSilentlyChangeFromBonusesToSubscription() = runBlocking {
+        repo.signInDemo(Role.OWNER)
+        repo.updateLoyaltyRules(10, 100, 90)
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start, 800)
+        val quoted = data().paymentQuote(booking, clock.now())
+        assertEquals(0, quoted.moneyPaid)
+        repo.useSubscription(booking.id, "subscription-demo")
+        clock.millis = start
+        repo.signInDemo(Role.EMPLOYEE)
+        assertTrue(runCatching { repo.completeAppointment(booking.id, expectedQuote = quoted) }.isFailure)
+        assertEquals(7, data().subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+    }
+
+    @Test fun timeMaintenanceCancelsMissedBookingsAndReleasesBonusAndSubscriptionReservations() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val zone = ZoneId.of("Europe/Moscow")
+        val day = LocalDate.now(zone).plusDays(1)
+        val bonusBooking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 240)
+        val passBooking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())
+        repo.useSubscription(passBooking.id, "subscription-demo")
+        clock.millis = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        repo.refreshTime()
+        val refreshed = data()
+        assertEquals(AppointmentStatus.CANCELLED, refreshed.appointments.single { it.id == bonusBooking.id }.status)
+        assertEquals(AppointmentStatus.CANCELLED, refreshed.appointments.single { it.id == passBooking.id }.status)
+        assertEquals(refreshed.walletBalance("client", "owner", clock.now()), refreshed.availableBonusBalance("client", "owner", clock.now()))
+        assertEquals(7, refreshed.subscriptions.single { it.id == "subscription-demo" }.remainingVisits)
+        assertEquals(refreshed.appointments, storage.load().snapshot.appointments)
+    }
+
+    @Test fun combinedPostCannotStartSelfServiceImmediatelyBeforeItsBookingOrPreviousDay() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        repo.cancelAppointment("appointment-demo")
+        val zone = ZoneId.of("Europe/Moscow")
+        val start = LocalDate.now(zone).plusDays(1).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
+        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
+        clock.millis = start - 60_000
+        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
+        clock.millis = start
+        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
+        assertNull(data().activeSession("client"))
+        repo.cancelAppointment(booking.id)
+        val remainingReservation = data().appointments.any { it.washId == "arbat" && it.post == booking.post && it.isReservationActive(clock.now()) }
+        assertFalse(remainingReservation)
+        assertEquals(booking.post, repo.startSession("arbat", booking.post).post)
+    }
+
+    @Test fun selfServiceOccupancyChangesAvailablePostCountAndRestoresItOnFinish() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        val wash = data().washes.single { it.id == "tverskaya" }
+        val before = data().freePosts(wash, clock.now())
+        val active = repo.startSession(wash.id, 1)
+        assertEquals(before - 1, data().freePosts(wash, clock.now()))
+        assertEquals(before - 1, data().washes.single { it.id == wash.id }.freePosts)
+        repo.finishSession(active.id)
+        assertEquals(before, data().freePosts(wash, clock.now()))
+    }
+
+    @Test fun approvedReceiptIsOneVisitWithActorChannelAndApprovalDateEvenAfterRestart() = runBlocking {
+        repo.register("Новый клиент", "+79995556677", "NewClient2026!")
+        val clientId = data().currentUserId!!
+        val claim = repo.submitReceipt("arbat", 100)
+        clock.millis += 60_000
+        repo.signInDemo(Role.EMPLOYEE)
+        repo.decideReceipt(claim.id, true)
+        repo.decideReceipt(claim.id, true)
+        val visit = data().completedVisits().single { it.userId == clientId }
+        assertEquals(VisitKind.RECEIPT, visit.kind)
+        assertEquals(100, visit.moneyPaid)
+        assertEquals(10, visit.cashback)
+        assertEquals(clock.now(), visit.completedAt)
+        assertEquals("employee", data().operations.single { it.id == "payment:receipt:${claim.id}" }.actorUserId)
+        assertEquals(PaymentChannel.RECEIPT, data().operations.single { it.id == "payment:receipt:${claim.id}" }.paymentChannel)
+        repo = createRepository()
+        withTimeout(30_000) { repo.snapshot.first { it.ready } }
+        assertEquals(visit, data().completedVisits().single { it.userId == clientId })
+    }
+
+    @Test fun employeeProfileUpdatesOwnerContactAndNewPhoneLoginTogether() = runBlocking {
+        repo.signInDemo(Role.EMPLOYEE)
+        repo.updateProfile("Анна Новая", "+79997778899")
+        val updated = data().employees.single { it.userId == "employee" }
+        assertEquals("Анна Новая", updated.name)
+        assertEquals("+79997778899", updated.phone)
+        repo.signOut()
+        repo.signIn(updated.phone, DemoData.DEMO_PASSWORD)
+        assertEquals("employee", data().currentUserId)
+    }
+
+    @Test fun legacyWalletAndReceiptJsonKeepUnknownAuditAndApprovalDefaults() {
+        val operation = Json.decodeFromString<WalletOperation>("""{"id":"legacy","userId":"client","ownerId":"owner","type":"PAYMENT","amount":100,"createdAt":1,"description":"Old","sourceId":"old"}""")
+        assertNull(operation.actorUserId)
+        assertEquals(PaymentChannel.UNKNOWN, operation.paymentChannel)
+        val claim = Json.decodeFromString<ReceiptClaim>("""{"id":"old-receipt","userId":"client","washId":"arbat","amount":100,"createdAt":1,"approved":true}""")
+        assertNull(claim.approvedAt)
+        assertEquals(0, claim.cashback)
+    }
+}
