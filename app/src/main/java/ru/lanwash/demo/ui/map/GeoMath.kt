@@ -1,0 +1,40 @@
+package ru.lanwash.demo.ui.map
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import ru.lanwash.demo.R
+import ru.lanwash.demo.domain.Wash
+
+fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val earthRadiusKm = 6371.0
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2) * sin(dLon / 2)
+    return 2 * earthRadiusKm * asin(sqrt(a))
+}
+
+object LastKnownLocation {
+    var point by mutableStateOf<Pair<Double, Double>?>(null)
+        private set
+
+    fun update(latitude: Double, longitude: Double) {
+        point = latitude to longitude
+    }
+}
+
+fun washDistanceKm(wash: Wash): Double {
+    val point = LastKnownLocation.point ?: return wash.distanceKm
+    return distanceKm(point.first, point.second, wash.latitude, wash.longitude)
+}
+
+@Composable
+fun distanceLabel(km: Double): String =
+    stringResource(if (km < 10) R.string.map_distance else R.string.map_distance_far, km)
