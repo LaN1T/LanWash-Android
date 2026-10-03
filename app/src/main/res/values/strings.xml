@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">LanWash · новый</string>
+    <string name="app_name">LanWash</string>
     <string name="nav_visits">Записи</string>
     <string name="nav_map">Карта</string>
     <string name="nav_profile">Профиль</string>

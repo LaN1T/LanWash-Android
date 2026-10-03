@@ -40,6 +40,11 @@ android {
     testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
+android.applicationVariants.configureEach {
+    outputs.configureEach {
+        if (this is com.android.build.gradle.internal.api.ApkVariantOutputImpl) outputFileName = "lanwash.apk"
+    }
+}
 kapt { correctErrorTypes = true; arguments { arg("room.schemaLocation", "$projectDir/schemas") } }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.03.01"))

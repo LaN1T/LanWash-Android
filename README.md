@@ -13,9 +13,7 @@
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
-
-Идентификатор этой версии — `ru.lanwash.demo.redesign`, имя в меню приложений — «LanWash · новый». Это позволяет установить её рядом с прежним LanWash и сохранить его данные.
+Собранный файл: `app/build/outputs/apk/debug/lanwash.apk`, имя в меню приложений — «LanWash».
 
 Вход без ввода пароля: четыре демо-аккаунта на экране авторизации.
 Можно также использовать телефон из таблицы и пароль `LanWash2026!`:
