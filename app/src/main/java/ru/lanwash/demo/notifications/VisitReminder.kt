@@ -86,7 +86,7 @@ class VisitReminder(context: Context, params: WorkerParameters) : CoroutineWorke
                 val intent = PendingIntent.getActivity(applicationContext, id.hashCode(),
                     Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_launcher)
+                    .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(applicationContext.getString(R.string.notification_title))
                     .setContentText(inputData.getString("description"))
                     .setOnlyAlertOnce(true)

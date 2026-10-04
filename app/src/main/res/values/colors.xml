@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#2563EB</color>
+    <color name="ic_launcher_background_dark">#16233B</color>
+    <color name="ic_launcher_background_light">#FFFFFF</color>
+    <color name="lw_splash_background">#F5F6F8</color>
+    <color name="lw_splash_background_dark">#0F1725</color>
+</resources>

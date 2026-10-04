@@ -22,6 +22,7 @@ internal data class AppSettings(val userId: String? = null, val theme: ThemeMode
 
 @Singleton
 open class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
+    private val appContext = context
     private val store = context.lanWashPreferences
     private val userKey = stringPreferencesKey("current_user")
     private val themeKey = stringPreferencesKey("theme_mode")
@@ -39,6 +40,7 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     }
 
     internal suspend fun setTheme(mode: ThemeMode) {
+        ThemePrefs.save(appContext, mode)
         store.edit { it[themeKey] = mode.name }
     }
 

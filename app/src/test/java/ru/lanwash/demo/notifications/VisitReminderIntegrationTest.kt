@@ -139,7 +139,7 @@ class VisitReminderIntegrationTest {
         coordinator.reconcile(snapshot())
         assertEquals(WorkInfo.State.ENQUEUED, work().single().state)
         notifications.notify(appointment.id.hashCode(), NotificationCompat.Builder(application, "visits")
-            .setSmallIcon(R.drawable.ic_launcher).setContentTitle("Запись предыдущего клиента").build())
+            .setSmallIcon(R.drawable.ic_notification).setContentTitle("Запись предыдущего клиента").build())
         settings.setUser(otherClient.id)
         coordinator.reconcile(snapshot())
         assertEquals(WorkInfo.State.CANCELLED, work().single().state)

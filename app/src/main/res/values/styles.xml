@@ -3,6 +3,12 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#F5F6F8</item>
+        <item name="android:windowBackground">@color/lw_splash_background</item>
+    </style>
+    <style name="Theme.LanWash.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/lw_splash_background_dark</item>
     </style>
 </resources>

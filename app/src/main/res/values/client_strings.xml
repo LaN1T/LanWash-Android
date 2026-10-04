@@ -190,4 +190,14 @@
     <string name="client_subscription_conditions">Абонемент действует на базовую мойку до 800 ₽ без дополнительных услуг.</string>
     <string name="client_receipt_visit">Визит подтверждён по чеку</string>
     <string name="client_visit_cashback">Начислено %1$s бонусов</string>
+    <string name="client_about">О приложении</string>
+    <string name="client_about_body">Запись на автомойки рядом с вами</string>
+    <string name="client_about_version">Версия %1$s</string>
+    <string name="client_app_icon">Иконка приложения</string>
+    <string name="client_app_icon_blue">Синяя</string>
+    <string name="client_app_icon_dark">Тёмная</string>
+    <string name="client_app_icon_light">Светлая</string>
+    <string name="client_edit_name">Изменить имя</string>
+    <string name="client_edit_phone">Изменить телефон</string>
+    <string name="client_app_icon_hint">Новая иконка появится после того, как вы свернёте приложение</string>
 </resources>
