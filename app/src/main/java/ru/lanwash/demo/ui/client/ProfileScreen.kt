@@ -1,5 +1,7 @@
 package ru.lanwash.demo.ui.client
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,14 +16,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ru.lanwash.demo.BuildConfig
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.auth.PasswordField
 import ru.lanwash.demo.ui.auth.PasswordStrength
 import ru.lanwash.demo.ui.auth.PhoneField
+import ru.lanwash.demo.ui.components.AppIconPicker
 import ru.lanwash.demo.ui.components.rememberAppNow
 
 @Composable
@@ -43,8 +48,10 @@ fun ProfileScreen(
     val visits = snapshot.completedVisits().count { it.userId == user.id && it.completedAt <= now }
     var settings by rememberSaveable { mutableStateOf(false) }
     var passwordDialog by rememberSaveable { mutableStateOf(false) }
-    var profileDialog by rememberSaveable { mutableStateOf(false) }
+    var nameDialog by rememberSaveable { mutableStateOf(false) }
+    var phoneDialog by rememberSaveable { mutableStateOf(false) }
     var logoutDialog by rememberSaveable { mutableStateOf(false) }
+    var aboutDialog by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.client_back)) }
@@ -76,9 +83,9 @@ fun ProfileScreen(
         Text(stringResource(R.string.client_personal_data), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedCard(shape = RoundedCornerShape(14.dp)) {
             Column {
-                ProfileDataRow(Icons.Default.PersonOutline, stringResource(R.string.client_name), user.name) { profileDialog = true }
+                ProfileDataRow(Icons.Default.PersonOutline, stringResource(R.string.client_name), user.name) { nameDialog = true }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ProfileDataRow(Icons.Default.Phone, stringResource(R.string.client_phone), displayPhone(user.phone)) { profileDialog = true }
+                ProfileDataRow(Icons.Default.Phone, stringResource(R.string.client_phone), displayPhone(user.phone)) { phoneDialog = true }
                 if (user.role == Role.CLIENT) {
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ProfileDataRow(Icons.Default.DirectionsCar, stringResource(R.string.client_garage), cars.joinToString(" · ") { it.title }.ifBlank { stringResource(R.string.client_garage_empty) }, onGarage)
@@ -86,6 +93,7 @@ fun ProfileScreen(
             }
         }
         ProfileRow(Icons.Default.Settings, stringResource(R.string.client_settings), stringResource(R.string.client_settings_body)) { settings = true }
+        ProfileRow(Icons.Default.Info, stringResource(R.string.client_about), stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME)) { aboutDialog = true }
         Text(stringResource(R.string.client_local_demo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         Spacer(Modifier.height(12.dp))
     }
@@ -101,23 +109,49 @@ fun ProfileScreen(
                 }
             }
             HorizontalDivider()
+            Text(stringResource(R.string.client_app_icon), style = MaterialTheme.typography.labelLarge)
+            AppIconPicker()
+            HorizontalDivider()
             TextButton(onClick = { settings = false; passwordDialog = true }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Lock, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_change_password)) }
             TextButton(onClick = { settings = false; logoutDialog = true }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.client_logout), color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text(stringResource(R.string.client_close)) } })
-    if (profileDialog) {
+    if (nameDialog) {
         var name by rememberSaveable(user.id) { mutableStateOf(user.name) }
-        var phone by rememberSaveable(user.id) { mutableStateOf(user.phone.filter(Char::isDigit).takeLast(10)) }
-        AlertDialog(onDismissRequest = { if (!loading) profileDialog = false }, title = { Text(stringResource(R.string.client_personal_data)) }, text = {
+        AlertDialog(onDismissRequest = { if (!loading) nameDialog = false }, title = { Text(stringResource(R.string.client_edit_name)) }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.client_name)) }, shape = RoundedCornerShape(14.dp))
+            }
+        }, confirmButton = { TextButton(onClick = { onUpdateProfile(name.trim(), user.phone) { nameDialog = false } }, enabled = !loading && name.trim().length in 2..60) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
+            dismissButton = { TextButton(onClick = { nameDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+    }
+    if (phoneDialog) {
+        var phone by rememberSaveable(user.id) { mutableStateOf(user.phone.filter(Char::isDigit).takeLast(10)) }
+        AlertDialog(onDismissRequest = { if (!loading) phoneDialog = false }, title = { Text(stringResource(R.string.client_edit_phone)) }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 PhoneField(phone, { phone = it }, enabled = !loading)
             }
-        }, confirmButton = { TextButton(onClick = { onUpdateProfile(name.trim(), "+7$phone") { profileDialog = false } }, enabled = !loading && name.trim().length in 2..60 && phone.length == 10) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
-            dismissButton = { TextButton(onClick = { profileDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+        }, confirmButton = { TextButton(onClick = { onUpdateProfile(user.name, "+7$phone") { phoneDialog = false } }, enabled = !loading && phone.length == 10) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
+            dismissButton = { TextButton(onClick = { phoneDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
     }
     if (passwordDialog) ChangePasswordDialog(loading, error, onDismiss = { passwordDialog = false }, onSave = { current, new -> onChangePassword(current, new) { passwordDialog = false } })
+    if (aboutDialog) {
+        val darkTheme = when (snapshot.themeMode) {
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        }
+        AlertDialog(onDismissRequest = { aboutDialog = false }, text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(painterResource(if (darkTheme) R.drawable.lw_logo_circle_dark else R.drawable.lw_logo_circle), stringResource(R.string.client_brand_name), Modifier.size(84.dp))
+                Text(stringResource(R.string.client_brand_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.client_about_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text(stringResource(R.string.client_close)) } })
+    }
     if (logoutDialog) AlertDialog(onDismissRequest = { if (!loading) logoutDialog = false }, title = { Text(stringResource(R.string.client_logout_title)) }, text = { Text(stringResource(R.string.client_logout_body)) },
         confirmButton = { TextButton(onClick = onLogout, enabled = !loading) { Text(stringResource(R.string.client_logout)) } },
         dismissButton = { TextButton(onClick = { logoutDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })

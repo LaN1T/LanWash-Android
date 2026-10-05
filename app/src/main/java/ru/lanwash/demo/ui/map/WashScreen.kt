@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -40,7 +41,7 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp))
+                Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
                 Text(wash.type.title, Modifier.align(Alignment.BottomStart).padding(16.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
             }
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

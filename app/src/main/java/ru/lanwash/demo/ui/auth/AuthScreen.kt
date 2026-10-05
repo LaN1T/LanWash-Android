@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,7 +60,7 @@ fun AuthScreen(
                 horizontalAlignment = Alignment.Start,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.lw_logo_white), contentDescription = stringResource(R.string.client_brand_name), modifier = Modifier.size(54.dp))
+                    Image(painterResource(R.drawable.lw_logo_white), contentDescription = stringResource(R.string.client_brand_name), modifier = Modifier.size(54.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
                     Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.client_brand_name), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }

@@ -1,7 +1,6 @@
 package ru.lanwash.demo.ui.map
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PointF
@@ -173,9 +172,7 @@ fun WashMap(
     val mapView = remember { MapView(context).also { controller.mapView = it } }
     val markerCollection = remember(mapView) { mapView.mapWindow.map.mapObjects.addCollection() }
     val pins = remember(context.resources) {
-        val options = BitmapFactory.Options().apply { inSampleSize = 16 }
-        val logo = BitmapFactory.decodeResource(context.resources, R.drawable.lw_logo_white, options)
-        pin(context.resources, logo, false) to pin(context.resources, logo, true)
+        pin(context.resources, false) to pin(context.resources, true)
     }
     DisposableEffect(mapView, owner) {
         var started = false
@@ -270,17 +267,15 @@ fun WashMap(
     })
 }
 
-private fun pin(resources: android.content.res.Resources, logo: Bitmap, selected: Boolean): Bitmap {
+private fun pin(resources: android.content.res.Resources, selected: Boolean): Bitmap {
     val density = resources.displayMetrics.density
     val size = ((if (selected) 52 else 40) * density).toInt()
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap); val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val c = size / 2f
-    if (selected) { p.color = 0xff2364e4.toInt(); canvas.drawCircle(c, c, c, p) }
+    if (selected) { p.color = 0x552364e4; canvas.drawCircle(c, c, c, p) }
     p.color = android.graphics.Color.WHITE; canvas.drawCircle(c, c, c - 2 * density, p)
     p.color = 0xff2364e4.toInt(); canvas.drawCircle(c, c, c - 5 * density, p)
-    val rect = android.graphics.RectF(c * .43f, c * .43f, c * 1.57f, c * 1.57f)
-    canvas.drawBitmap(logo, null, rect, null)
     return bitmap
 }
 
