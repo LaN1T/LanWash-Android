@@ -39,7 +39,11 @@ class AppViewModelActionTest {
         Dispatchers.setMain(dispatcher)
         val snapshots = MutableStateFlow(AppSnapshot())
         val repo = Proxy.newProxyInstance(LanWashRepository::class.java.classLoader, arrayOf(LanWashRepository::class.java)) { _, method, _ ->
-            if (method.name == "getSnapshot") snapshots else error("Unexpected repository call: ${method.name}")
+            when (method.name) {
+                "getSnapshot" -> snapshots
+                "getSubmittedApplicationIds" -> MutableStateFlow(emptySet<String>())
+                else -> error("Unexpected repository call: ${method.name}")
+            }
         } as LanWashRepository
         val context = ApplicationProvider.getApplicationContext<Context>()
         vm = AppViewModel(repo, ReminderCoordinator(context, SettingsStore(context)))

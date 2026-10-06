@@ -200,4 +200,7 @@
     <string name="client_edit_name">Изменить имя</string>
     <string name="client_edit_phone">Изменить телефон</string>
     <string name="client_app_icon_hint">Новая иконка появится после того, как вы свернёте приложение</string>
+    <string name="client_business_title">Для бизнеса</string>
+    <string name="client_business_subtitle">Владеете мойкой? Подайте заявку на подключение к сети LanWash.</string>
+    <string name="client_business_connect">Подключить мойку</string>
 </resources>

@@ -38,6 +38,7 @@ fun AuthScreen(
     onSignIn: (String, String) -> Unit,
     onRegister: (String, String, String) -> Unit,
     onDemo: (Role) -> Unit,
+    onBusiness: () -> Unit = {},
 ) {
     var register by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -130,7 +131,14 @@ fun AuthScreen(
                 DemoAccount(Role.EMPLOYEE, Icons.Default.Badge, R.string.client_role_employee, R.string.client_demo_employee, Modifier.weight(1f), !loading, onDemo)
                 DemoAccount(Role.ADMIN, Icons.Default.AdminPanelSettings, R.string.client_role_admin, R.string.client_demo_admin, Modifier.weight(1f), !loading, onDemo)
             }
-            Text(stringResource(R.string.client_local_demo), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 16.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.client_local_demo), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
+            Text(stringResource(R.string.client_business_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.client_business_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onBusiness, enabled = !loading, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.Default.Storefront, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_business_connect))
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

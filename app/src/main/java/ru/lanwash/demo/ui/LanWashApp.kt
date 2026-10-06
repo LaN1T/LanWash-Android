@@ -53,6 +53,7 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
     val error by vm.error.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val bookingId by vm.bookingId.collectAsStateWithLifecycle()
+    val submittedApplicationIds by vm.submittedApplicationIds.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
         val observer = LifecycleEventObserver { _, event ->
@@ -76,9 +77,17 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
                 Text(stringResource(R.string.load_error_title), style = MaterialTheme.typography.headlineSmall)
                 Text(state.loadError.orEmpty())
             }
-            else if (state.currentUser == null) Box(Modifier.safeDrawingPadding()) {
-                AuthScreen(error, loading, { phone, password -> vm.action { signIn(phone, password) } },
-                    { name, phone, password -> vm.action { register(name, phone, password) } }, { role -> vm.action { signInDemo(role) } })
+            else if (state.currentUser == null) {
+                var business by rememberSaveable { mutableStateOf(false) }
+                Box(Modifier.safeDrawingPadding()) {
+                    if (business) BusinessApplyScreen(state, submittedApplicationIds, loading, error,
+                        onSubmit = { contactName, phone, washName, address, posts, services, logoPath, photoPaths, success ->
+                            vm.action(onSuccess = success) { submitWashApplication(contactName, phone, washName, address, posts, services, logoPath, photoPaths) }
+                        }, onBack = { business = false })
+                    else AuthScreen(error, loading, { phone, password -> vm.action { signIn(phone, password) } },
+                        { name, phone, password -> vm.action { register(name, phone, password) } }, { role -> vm.action { signInDemo(role) } },
+                        onBusiness = { business = true })
+                }
             }
             else key(state.currentUserId) { SignedInApp(state, vm, error, loading, bookingId) }
         }
@@ -135,14 +144,12 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     }
     LaunchedEffect(route) { vm.clearError() }
     LaunchedEffect(error) { if (error != null) snackbar.showSnackbar(error) }
-    val scanCode: (String, String?) -> Unit = scan@{ code, washId ->
+    val scanCode: (String) -> Unit = scan@{ code ->
         // The camera can keep reading while the cashier reviews the dialog.
         // Preserve that selected visit until the cashier confirms or dismisses it.
         if (scannedAppointmentId != null) return@scan
         val parts = code.split(':')
         when {
-            user.role == Role.CLIENT && parts.size == 4 && parts[0] == "lanwash" && parts[1] == "post" && parts[2] == washId && parts[3].toIntOrNull() != null ->
-                vm.start(parts[2], parts[3].toInt()) { nav.navigate("session") { popUpTo("map"); launchSingleTop = true } }
             user.role == Role.EMPLOYEE && parts.size == 3 && parts[0] == "lanwash" && parts[1] in listOf("booking", "client") -> {
                 val appointment = if (parts[1] == "booking") AppointmentSelection.nearestToday(
                     state.appointments.filter { it.id == parts[2] }, user.washId.orEmpty())
@@ -159,7 +166,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onLoyaltyUpdate = { cashback, maxSpend, days, success -> vm.action(onSuccess = success) { updateLoyaltyRules(cashback, maxSpend, days) } },
             onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
-            onCreateWash = { name, address, type, posts, taxId, success -> vm.action(onSuccess = success) { createWash(name, address, type, posts, taxId) } },
+            onCreateWash = { name, address, posts, taxId, success -> vm.action(onSuccess = success) { createWash(name, address, posts, taxId) } },
             onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, loading = loading, error = error)
     }
     Scaffold(Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
@@ -170,13 +177,10 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     }) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, startDestination = start) {
-                composable("map") { MapScreen(state, { nav.navigate("wash/$it") }, { id ->
-                    val wash = state.washes.find { it.id == id }
-                    if (wash?.type == WashType.SELF_SERVICE) nav.navigate("scan/$id") else { vm.resetBooking(); nav.navigate("booking/$id") }
-                }, { nav.navigate("session") }) }
+                composable("map") { MapScreen(state, { nav.navigate("wash/$it") }, { id -> vm.resetBooking(); nav.navigate("booking/$id") }) }
                 composable("wash/{washId}") { e ->
                     val id = e.arguments?.getString("washId").orEmpty()
-                    WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") }, { nav.navigate("scan/$id") })
+                    WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") })
                 }
                 composable("booking/{washId}") { e ->
                     BookingScreen(snapshot = state, washId = e.arguments?.getString("washId").orEmpty(), createdBookingId = bookingId,
@@ -201,7 +205,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                                 submit = { path -> repository.submitReceipt(washId, amount, path) },
                             )
                         } }, onUseSubscription = { id, subscription, success -> vm.action(onSuccess = success) { useSubscription(id, subscription) } },
-                        onSession = { nav.navigate("session") }, loading = loading, error = error)
+                        loading = loading, error = error)
                 }
                 composable("profile") {
                     ProfileScreen(state, { nav.navigate("garage") }, { vm.action { setTheme(it) } },
@@ -213,11 +217,6 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                         { vm.action { setDefaultCar(it) } }, { id, success -> vm.action(onSuccess = success) { deleteCar(id) } }, error, loading)
                 }
                 composable("qr/{id}") { e -> QrScreen(state, e.arguments?.getString("id").takeUnless { it == "personal" }, { nav.popBackStack() }) }
-                composable("scan/{washId}") { e ->
-                    val washId = e.arguments?.getString("washId"); ScannerScreen(state, washId, { nav.popBackStack() }) { scanCode(it, washId) }
-                }
-                composable("session") { SessionScreen(state, { nav.popBackStack() }, { id, amount -> vm.action { topUpSession(id, amount) } },
-                    { id -> vm.action { finishSession(id) } }, { nav.navigate("visits") { popUpTo("map"); launchSingleTop = true } }, loading) }
                 composable("dashboard") { ownerContent(OwnerSection.OVERVIEW) }
                 composable("washes") { ownerContent(OwnerSection.WASHES) }
                 composable("clients") { ownerContent(OwnerSection.CLIENTS) }
@@ -228,10 +227,13 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                     onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote); VisitReminder.cancel(context, id) } }, onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } }, loading = loading, error = error) }
                 composable("receipts") { EmployeeScreen(state, EmployeeSection.RECEIPTS, onSection = { nav.popBackStack() }, onScan = { nav.navigate("scanner") },
                         onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote) } }, onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } }, loading = loading, error = error) }
-                composable("scanner") { ScannerScreen(state, null, { nav.popBackStack() }) { scanCode(it, null) } }
+                composable("scanner") { ScannerScreen(state, { nav.popBackStack() }) { scanCode(it) } }
                 adminRoutes.forEach { (r, section) ->
                     composable(r) { AdminScreen(state, section, { id, approve, reason, success -> vm.action(onSuccess = success) { decideApplication(id, approve, reason) } },
-                        { id, published -> vm.action { setWashPublished(id, published) } }, { vm.action { resolveComplaint(it) } }, loading = loading, error = error) }
+                        { id, published -> vm.action { setWashPublished(id, published) } }, { vm.action { resolveComplaint(it) } },
+                        onDecideWashApplication = { id, approve, reason, latitude, longitude, success ->
+                            vm.action(onSuccess = success) { decideWashApplication(id, approve, reason, latitude, longitude) } },
+                        loading = loading, error = error) }
                 }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())

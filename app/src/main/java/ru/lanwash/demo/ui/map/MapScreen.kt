@@ -36,7 +36,7 @@ import ru.lanwash.demo.ui.components.*
 import ru.lanwash.demo.ui.theme.extendedColors
 
 @Composable
-fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) -> Unit, onSession: () -> Unit) {
+fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) -> Unit) {
     val now = rememberAppNow()
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
@@ -49,7 +49,6 @@ fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) 
         }
     }
     val selected = visible.find { it.id == selectedId }
-    val active = snapshot.currentUserId?.let { snapshot.activeSession(it) }
     val context = LocalContext.current
     val viewport = rememberSaveable(saver = MapViewport.Saver) { MapViewport() }
     val controller = remember { WashMapController() }
@@ -86,7 +85,7 @@ fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) 
         onDispose { controller.cancelAutoCenter() }
     }
     val markers = remember(visible, selectedId) {
-        visible.map { WashMarker(it.id, it.latitude, it.longitude, it.id == selectedId) }
+        visible.map { WashMarker(it.id, it.latitude, it.longitude, it.id == selectedId, it.logoPath) }
     }
     LaunchedEffect(selectedId) {
         val wash = selected ?: return@LaunchedEffect
@@ -109,12 +108,6 @@ fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) 
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.map_filter_all, R.string.map_filter_near, R.string.map_filter_free, R.string.map_filter_cashback).forEachIndexed { i, label ->
                     FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(stringResource(label)) })
-                }
-            }
-            if (active != null) Surface(onClick = onSession, color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.WaterDrop, null); Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.active_session, active.post), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -170,7 +163,7 @@ fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) 
             }
             Column(Modifier.weight(1f)) {
                 Text(wash.name, style = MaterialTheme.typography.titleMedium)
-                Text("${wash.type.title} · $distance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(distance, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("★ ${wash.rating}", style = MaterialTheme.typography.labelLarge)
         }
@@ -178,6 +171,6 @@ fun MapScreen(snapshot: AppSnapshot, onWash: (String) -> Unit, onBook: (String) 
             LwBadge(stringResource(R.string.map_posts, wash.freePosts, wash.posts), MaterialTheme.extendedColors.success)
             LwBadge(stringResource(R.string.map_cashback, rules.cashbackPercent))
         }
-        LwPrimaryButton(stringResource(if (wash.type == WashType.SELF_SERVICE) R.string.start_self_wash else R.string.book_wash), onBook, Modifier.fillMaxWidth())
+        LwPrimaryButton(stringResource(R.string.book_wash), onBook, Modifier.fillMaxWidth())
     }
 }

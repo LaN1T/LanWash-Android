@@ -25,7 +25,7 @@
     <string name="business_journal_description">Оплаты, бонусы и экспорт CSV</string>
     <string name="business_washes_description">Услуги и цены вашей сети. Публикацией управляет администратор платформы.</string>
     <string name="business_no_washes">Пока нет моек</string>
-    <string name="business_wash_details">%1$s · %2$d постов · %3$s</string>
+    <string name="business_wash_details">Постов: %1$d · %2$s</string>
     <string name="business_service_duration">%1$d мин</string>
     <string name="business_service_by_post">Услуга на посту</string>
     <string name="business_edit_price">Изменить цену и доступность</string>
@@ -98,7 +98,7 @@
     <string name="business_pending_applications">На рассмотрении: %1$d</string>
     <string name="business_no_applications">Заявок на подключение пока нет</string>
     <string name="business_application_tax">ИНН %1$s</string>
-    <string name="business_application_type">Постов: %1$d · %2$s</string>
+    <string name="business_application_type">Постов: %1$d</string>
     <string name="business_rejection_reason_value">Причина: %1$s</string>
     <string name="business_reject_application">Отклонить заявку</string>
     <string name="business_rejection_reason">Причина отклонения</string>
@@ -113,9 +113,6 @@
     <string name="business_status_expected">Ожидается</string>
     <string name="business_status_completed">Завершено</string>
     <string name="business_status_cancelled">Отменено</string>
-    <string name="business_type_self">Самообслуживание</string>
-    <string name="business_type_classic">Классическая</string>
-    <string name="business_type_combined">Комбинированная</string>
     <string name="business_application_pending">На рассмотрении</string>
     <string name="business_application_approved">Одобрена</string>
     <string name="business_application_rejected">Отклонена</string>
@@ -127,7 +124,6 @@
     <string name="business_add_wash">Добавить мойку</string>
     <string name="business_wash_name">Название мойки</string>
     <string name="business_wash_address">Адрес</string>
-    <string name="business_wash_type">Тип мойки</string>
     <string name="business_wash_post_count">Количество постов</string>
     <string name="business_wash_post_hint">От 1 до 20 постов</string>
     <string name="business_new_wash_moderation">Мойка появится на карте после одобрения администратором. Цены можно настроить в черновике.</string>
@@ -148,4 +144,30 @@
     <string name="business_audit_actor">Исполнитель: %1$s</string>
     <string name="business_audit_channel">Канал: %1$s</string>
     <string name="business_audit_not_specified">Не указан</string>
+    <string name="business_wash_applications_section">Подключение моек</string>
+    <string name="business_owner_applications_section">Заявки владельцев</string>
+    <string name="business_no_wash_applications">Заявок на подключение нет</string>
+    <string name="business_wash_application_contact">Контакт: %1$s · %2$s</string>
+    <string name="business_wash_application_posts">Постов: %1$d</string>
+    <string name="business_pick_point_hint">Нажмите на карту, чтобы поставить точку мойки</string>
+    <string name="business_pick_point_value">Точка: %1$.5f, %2$.5f</string>
+    <string name="business_pick_point_empty">Точка не выбрана</string>
+    <string name="business_apply_title">Для бизнеса</string>
+    <string name="business_apply_connect">Подключить мойку</string>
+    <string name="business_apply_empty">Заявок пока нет</string>
+    <string name="business_apply_intro">Заполните анкету — после модерации мойка появится на карте LanWash.</string>
+    <string name="business_apply_contact_name">Ваше имя</string>
+    <string name="business_apply_services">Услуги и цены</string>
+    <string name="business_apply_service_name">Услуга</string>
+    <string name="business_apply_service_add">Добавить услугу</string>
+    <string name="business_apply_service_remove">Убрать услугу</string>
+    <string name="business_apply_logo">Логотип мойки</string>
+    <string name="business_apply_logo_add">Добавить логотип</string>
+    <string name="business_apply_logo_change">Заменить логотип</string>
+    <string name="business_apply_photos">Фото мойки для модерации</string>
+    <string name="business_apply_photos_add">Добавить фото</string>
+    <string name="business_apply_photo_remove">Убрать фото</string>
+    <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон, пароль — демонстрационный.</string>
+    <string name="business_apply_submit">Отправить заявку</string>
+    <string name="business_apply_my_list">Мои заявки</string>
 </resources>

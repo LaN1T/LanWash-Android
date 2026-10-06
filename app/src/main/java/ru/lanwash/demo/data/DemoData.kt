@@ -18,21 +18,17 @@ internal object DemoData {
             User("client-2", "Мария", "+79000000005", Role.CLIENT),
         )
         val washes = listOf(
-            Wash("arbat", "owner", "Чистый город · Арбат", "Москва, Никитский бульвар, 12", WashType.COMBINED,
+            Wash("arbat", "owner", "Чистый город · Арбат", "Москва, Никитский бульвар, 12",
                 55.7556, 37.6002, 4, 2, 4.8, 126, 0.8),
-            Wash("tverskaya", "owner", "Чистый город · Тверская", "Москва, 1-я Тверская-Ямская, 18", WashType.SELF_SERVICE,
-                55.7742, 37.5888, 6, 4, 4.7, 89, 2.1, hours = "Круглосуточно"),
-            Wash("petrovka", "owner-shine", "Блеск · Петровка", "Москва, Петровка, 24", WashType.CLASSIC,
+            Wash("tverskaya", "owner", "Чистый город · Тверская", "Москва, 1-я Тверская-Ямская, 18",
+                55.7742, 37.5888, 6, 4, 4.7, 89, 2.1),
+            Wash("petrovka", "owner-shine", "Блеск · Петровка", "Москва, Петровка, 24",
                 55.7671, 37.6161, 3, 1, 4.9, 203, 1.4),
-            Wash("aqua", "owner-aqua", "Аква · Новая мойка", "Москва, Большая Никитская, 24", WashType.CLASSIC,
+            Wash("aqua", "owner-aqua", "Аква · Новая мойка", "Москва, Большая Никитская, 24",
                 55.7584, 37.5973, 2, 2, 0.0, 0, 1.2, published = false),
         )
         val services = washes.flatMap { wash ->
-            if (wash.type == WashType.SELF_SERVICE) listOf(
-                Service("${wash.id}-pressure", wash.id, "Вода под давлением", "Тариф за минуту", 30, 1),
-                Service("${wash.id}-foam", wash.id, "Активная пена", "Тариф за минуту", 40, 1),
-                Service("${wash.id}-wax", wash.id, "Воск", "Тариф за минуту", 35, 1),
-            ) else listOf(
+            listOf(
                 Service("${wash.id}-basic", wash.id, "Базовая мойка", "Кузов и коврики", 800, 40),
                 Service("${wash.id}-complex", wash.id, "Комплексная мойка", "Кузов, салон и воск", 1500, 70),
                 Service("${wash.id}-tires", wash.id, "Чернение шин", "Защита и глубокий чёрный цвет", 300, 10, extra = true),
@@ -85,7 +81,7 @@ internal object DemoData {
             operations = historyOperations,
             rules = listOf(LoyaltyRules("owner"), LoyaltyRules("owner-shine", 7, 20, 60), LoyaltyRules("owner-aqua")),
             applications = listOf(BusinessApplication("application-aqua", "owner-aqua", "aqua", "Аква · Новая мойка",
-                "Москва, Большая Никитская, 24", "7710123458", 2, WashType.CLASSIC)),
+                "Москва, Большая Никитская, 24", "7710123458", 2)),
             complaints = listOf(
                 Complaint("complaint-1", "petrovka", "Слабый напор пены на посту 2", "Пена подаётся неравномерно. Просим проверить оборудование.", at(-2, 15)),
                 Complaint("complaint-2", "tverskaya", "Не пришёл электронный чек", "После мойки не получил чек. Оплата 300 ₽.", at(-1, 17)),

@@ -97,7 +97,7 @@ class CsvExportTest {
     }
 
     private fun wash(id: String, ownerId: String, name: String) = Wash(
-        id, ownerId, name, "Москва", WashType.CLASSIC, 55.75, 37.6, 1, 1, 4.5, 10, 1.0,
+        id, ownerId, name, "Москва", 55.75, 37.6, 1, 1, 4.5, 10, 1.0,
     )
 
     private fun operation(id: String, ownerId: String, washId: String, type: OperationType, amount: Int, date: String, description: String) =

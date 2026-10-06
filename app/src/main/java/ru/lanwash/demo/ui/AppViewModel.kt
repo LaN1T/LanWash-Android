@@ -21,6 +21,7 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
     val loading = _loading.asStateFlow()
     private val _bookingId = MutableStateFlow<String?>(null)
     val bookingId = _bookingId.asStateFlow()
+    val submittedApplicationIds = repository.submittedApplicationIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     init {
         viewModelScope.launch {
             repository.snapshot.filter { it.ready && it.loadError == null }
@@ -66,5 +67,4 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
         val booking = createAppointment(washId, carId, services, startAt, bonus)
         _bookingId.value = booking.id; onCreated(booking)
     }
-    fun start(washId: String, post: Int, onStarted: () -> Unit) = action { startSession(washId, post); onStarted() }
 }

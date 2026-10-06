@@ -39,7 +39,7 @@ class BonusEngineTest {
     }
 
     @Test fun activeBookingsReserveBonusesWithinTheirOwnerWallet() {
-        val wash = Wash("wash", "network", "Мойка", "Москва", WashType.CLASSIC, 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
+        val wash = Wash("wash", "network", "Мойка", "Москва", 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
         val reservation = Appointment("booking", "customer", "wash", "car", listOf("service"), now + BonusEngine.DAY_MILLIS, 40, 1000, bonusSpend = 300)
         val data = seed().copy(washes = listOf(wash), appointments = listOf(reservation))
         assertEquals(1000, data.walletBalance("customer", "network", now))
@@ -110,7 +110,7 @@ class BonusEngineTest {
     }
 
     @Test fun paymentQuotePreservesOtherReservationsAfterSomeLotsExpire() {
-        val wash = Wash("wash", "network", "Мойка", "Москва", WashType.CLASSIC, 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
+        val wash = Wash("wash", "network", "Мойка", "Москва", 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
         val first = Appointment("first", "customer", "wash", "car", listOf("service"), now + BonusEngine.DAY_MILLIS, 40, 800, bonusSpend = 240)
         val second = first.copy(id = "second", startAt = first.startAt + 3_600_000)
         val data = seed().copy(washes = listOf(wash), appointments = listOf(first, second), bonusLots = listOf(
@@ -127,7 +127,7 @@ class BonusEngineTest {
     }
 
     @Test fun pastDayReservationsDoNotHoldBonusesAfterTheirMoscowDayEnds() {
-        val wash = Wash("wash", "network", "Мойка", "Москва", WashType.CLASSIC, 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
+        val wash = Wash("wash", "network", "Мойка", "Москва", 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
         val past = Appointment("missed", "customer", "wash", "car", listOf("service"), now - 2 * BonusEngine.DAY_MILLIS, 40, 800, bonusSpend = 240)
         val data = seed().copy(washes = listOf(wash), appointments = listOf(past))
         assertEquals(data.walletBalance("customer", "network", now), data.availableBonusBalance("customer", "network", now))
@@ -145,7 +145,7 @@ class BonusEngineTest {
     }
 
     @Test fun legacyApprovedReceiptUsesThePaymentDateAndCashbackInVisitAccounting() {
-        val wash = Wash("wash", "network", "Мойка", "Москва", WashType.CLASSIC, 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
+        val wash = Wash("wash", "network", "Мойка", "Москва", 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
         val claim = ReceiptClaim("old", "customer", "wash", 100, now - BonusEngine.DAY_MILLIS, approved = true)
         val data = seed().copy(washes = listOf(wash), receiptClaims = listOf(claim), operations = listOf(
             WalletOperation("payment:receipt:old", "customer", "network", OperationType.PAYMENT, 100, now, "Чек", "receipt:old", "wash"),

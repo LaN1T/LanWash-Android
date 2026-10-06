@@ -3,7 +3,6 @@
 package ru.lanwash.demo.ui.business
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,7 +48,7 @@ fun OwnerScreen(
     onAddEmployee: (String, String, String, String, String, () -> Unit) -> Unit,
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
-    onCreateWash: (String, String, WashType, Int, String, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+    onCreateWash: (String, String, Int, String, () -> Unit) -> Unit = { _, _, _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
 ) {
@@ -155,7 +154,7 @@ private fun VisitChart(counts: List<Int>) {
 }
 
 @Composable
-private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Boolean, error: String?, onUpdate: (String, Int, Boolean, () -> Unit) -> Unit, onCreateWash: (String, String, WashType, Int, String, () -> Unit) -> Unit) {
+private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Boolean, error: String?, onUpdate: (String, Int, Boolean, () -> Unit) -> Unit, onCreateWash: (String, String, Int, String, () -> Unit) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Service?>(null) }
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -171,7 +170,7 @@ private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Bool
                     }
                     PublicationBadge(wash.published)
                 }
-                Text(stringResource(R.string.business_wash_details, washTypeText(wash.type), wash.posts, wash.hours), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.business_wash_details, wash.posts, wash.hours), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 snapshot.applications.find { it.washId == wash.id }?.let { application ->
                     if (application.status == ApplicationStatus.PENDING) LwBadge(stringResource(R.string.business_application_pending), MaterialTheme.extendedColors.warning)
                     else if (application.status == ApplicationStatus.REJECTED) Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -190,8 +189,8 @@ private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Bool
             }
         }
     }
-    if (adding) AddWashDialog(loading, error, { adding = false }) { name, address, type, posts, taxId ->
-        onCreateWash(name, address, type, posts, taxId) { adding = false }
+    if (adding) AddWashDialog(loading, error, { adding = false }) { name, address, posts, taxId ->
+        onCreateWash(name, address, posts, taxId) { adding = false }
     }
     editing?.let { service ->
         var price by rememberSaveable(service.id) { mutableStateOf(service.price.toString()) }
@@ -214,11 +213,10 @@ private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Bool
 }
 
 @Composable
-private fun AddWashDialog(loading: Boolean, error: String?, onDismiss: () -> Unit, onCreate: (String, String, WashType, Int, String) -> Unit) {
+private fun AddWashDialog(loading: Boolean, error: String?, onDismiss: () -> Unit, onCreate: (String, String, Int, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     var taxId by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf(WashType.CLASSIC) }
     var posts by rememberSaveable { mutableStateOf("") }
     val valid = name.trim().length in 2..80 && address.trim().length in 5..160 && isValidTaxId(taxId) && posts.toIntOrNull()?.let { it in 1..20 } == true
     AlertDialog(onDismissRequest = { if (!loading) onDismiss() },
@@ -235,22 +233,11 @@ private fun AddWashDialog(loading: Boolean, error: String?, onDismiss: () -> Uni
                         supportingText = { Text(stringResource(R.string.business_wash_tax_id_hint)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 }
-                item {
-                    Text(stringResource(R.string.business_wash_type), style = MaterialTheme.typography.labelLarge)
-                    Column {
-                        WashType.entries.forEach { washType ->
-                            Row(Modifier.fillMaxWidth().clickable(enabled = !loading) { type = washType }, verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(type == washType, { type = washType }, enabled = !loading)
-                                Text(washTypeText(washType), style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                }
                 item { NumberField(posts, { posts = it.take(2) }, stringResource(R.string.business_wash_post_count), stringResource(R.string.business_wash_post_hint), enabled = !loading) }
                 item { Text(stringResource(R.string.business_new_wash_moderation), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), address.trim(), type, posts.toInt(), taxId) }, enabled = valid && !loading) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_send_application)) } },
+        confirmButton = { TextButton(onClick = { onCreate(name.trim(), address.trim(), posts.toInt(), taxId) }, enabled = valid && !loading) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_send_application)) } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
 }
 
@@ -350,7 +337,7 @@ private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wa
     val now = rememberAppNow()
     val washIds = washes.map { it.id }.toSet()
     val clients = snapshot.users.filter { user ->
-        user.role == Role.CLIENT && (snapshot.appointments.any { it.userId == user.id && it.washId in washIds } || snapshot.sessions.any { it.userId == user.id && it.washId in washIds } || snapshot.operations.any { it.userId == user.id && it.ownerId == ownerId })
+        user.role == Role.CLIENT && (snapshot.appointments.any { it.userId == user.id && it.washId in washIds } || snapshot.operations.any { it.userId == user.id && it.ownerId == ownerId })
     }
     val visible = clients.filter { query.isBlank() || it.name.contains(query, true) || it.phone.contains(query) }
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {

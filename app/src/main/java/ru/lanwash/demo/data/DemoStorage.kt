@@ -22,9 +22,9 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
             appointments = dao.appointments().map { json.decodeFromString<Appointment>(it.payload) },
             bonusLots = dao.bonusLots().map { json.decodeFromString<BonusLot>(it.payload) },
             operations = dao.operations().map { json.decodeFromString<WalletOperation>(it.payload) },
-            sessions = dao.sessions().map { json.decodeFromString<Session>(it.payload) },
             rules = dao.rules().map { json.decodeFromString<LoyaltyRules>(it.payload) },
             applications = dao.applications().map { json.decodeFromString<BusinessApplication>(it.payload) },
+            washApplications = dao.washApplications().map { json.decodeFromString<WashApplication>(it.payload) },
             complaints = dao.complaints().map { json.decodeFromString<Complaint>(it.payload) },
             employees = dao.employees().map { json.decodeFromString<Employee>(it.payload) },
             receiptClaims = dao.receipts().map { json.decodeFromString<ReceiptClaim>(it.payload) },
@@ -43,7 +43,7 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
         dao.clearAppointments(); dao.insertAppointments(snapshot.appointments.map { AppointmentRow(it.id, json.encodeToString(it)) })
         dao.clearBonusLots(); dao.insertBonusLots(snapshot.bonusLots.map { BonusLotRow(it.id, json.encodeToString(it)) })
         dao.clearOperations(); dao.insertOperations(snapshot.operations.map { OperationRow(it.id, json.encodeToString(it)) })
-        dao.clearSessions(); dao.insertSessions(snapshot.sessions.map { SessionRow(it.id, json.encodeToString(it)) })
+        dao.clearWashApplications(); dao.insertWashApplications(snapshot.washApplications.map { WashApplicationRow(it.id, json.encodeToString(it)) })
         dao.clearRules(); dao.insertRules(snapshot.rules.map { RulesRow(it.ownerId, json.encodeToString(it)) })
         dao.clearApplications(); dao.insertApplications(snapshot.applications.map { ApplicationRow(it.id, json.encodeToString(it)) })
         dao.clearComplaints(); dao.insertComplaints(snapshot.complaints.map { ComplaintRow(it.id, json.encodeToString(it)) })

@@ -18,10 +18,11 @@ interface LanWashRepository {
     suspend fun addCar(brand: String, model: String, plate: String, region: String): Car
     suspend fun setDefaultCar(id: String)
     suspend fun deleteCar(id: String)
-    suspend fun startSession(washId: String, post: Int): Session
-    suspend fun topUpSession(id: String, amount: Int): Session
-    suspend fun finishSession(id: String, bonusSpend: Int = 0): Session
-    suspend fun createWash(name: String, address: String, type: WashType, posts: Int, taxId: String = "7700000009"): Wash
+    suspend fun createWash(name: String, address: String, posts: Int, taxId: String = "7700000009"): Wash
+    val submittedApplicationIds: Flow<Set<String>>
+    suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
+        services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>): WashApplication
+    suspend fun decideWashApplication(id: String, approve: Boolean, reason: String = "", latitude: Double? = null, longitude: Double? = null)
     suspend fun updateService(id: String, price: Int, enabled: Boolean)
     suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int)
     suspend fun addEmployee(washId: String, name: String, position: String, phone: String = "", temporaryPassword: String = "LanWash2026!"): Employee

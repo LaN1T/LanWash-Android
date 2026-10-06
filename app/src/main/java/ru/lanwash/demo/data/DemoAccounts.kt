@@ -7,13 +7,12 @@ import ru.lanwash.demo.domain.Role
 import ru.lanwash.demo.domain.Service
 import ru.lanwash.demo.domain.User
 import ru.lanwash.demo.domain.Wash
-import ru.lanwash.demo.domain.WashType
 
 /** Repair only known built-in identities; never reseed visits, balances or an existing password. */
 internal object DemoAccounts {
     val repairedIdentityIds = setOf("owner-shine", "owner-aqua", "owner-akvasim", "employee-manager", "employee-shine", "employee-aqua")
     val builtinWashes = listOf(
-        Wash("akvasim", "owner-akvasim", "АкваСим · Газопровод", "Москва, ул. Газопровод, 2А", WashType.CLASSIC,
+        Wash("akvasim", "owner-akvasim", "АкваСим · Газопровод", "Москва, ул. Газопровод, 2А",
             55.59105, 37.60225, 3, 3, 4.6, 47, 12.4, hours = "Круглосуточно"),
     )
     val builtinServices = listOf(

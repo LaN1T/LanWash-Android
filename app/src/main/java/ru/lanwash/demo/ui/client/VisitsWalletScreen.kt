@@ -36,7 +36,6 @@ fun VisitsWalletScreen(
     onMap: () -> Unit,
     onPurchaseSubscription: (String) -> Unit,
     onSubmitReceipt: (String, Int, String?, () -> Unit) -> Unit,
-    onSession: (String) -> Unit = { onMap() },
     onUseSubscription: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
@@ -64,7 +63,6 @@ fun VisitsWalletScreen(
     val receiptVisits = snapshot.completedVisits().filter { history && it.userId == user.id && it.kind == VisitKind.RECEIPT }.sortedByDescending { it.completedAt }
     val appointments = snapshot.appointments.filter { it.userId == user.id && (if (history) it.status != AppointmentStatus.EXPECTED else it.status == AppointmentStatus.EXPECTED) }
         .let { if (history) it.sortedByDescending(Appointment::startAt) else it.sortedBy(Appointment::startAt) }
-    val sessions = snapshot.sessions.filter { it.userId == user.id && (if (history) it.status == SessionStatus.FINISHED else it.status == SessionStatus.ACTIVE) }.sortedByDescending(Session::startedAt)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(stringResource(R.string.client_wallet_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.client_wallet_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -87,7 +85,7 @@ fun VisitsWalletScreen(
             TabButton(!history, stringResource(R.string.client_active), Modifier.weight(1f)) { history = false }
             TabButton(history, stringResource(R.string.client_history), Modifier.weight(1f)) { history = true }
         }
-        if (appointments.isEmpty() && sessions.isEmpty() && receiptVisits.isEmpty()) {
+        if (appointments.isEmpty() && receiptVisits.isEmpty()) {
             OutlinedCard(shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(if (history) Icons.Default.History else Icons.Default.EventAvailable, null, tint = MaterialTheme.colorScheme.primary)
@@ -123,29 +121,6 @@ fun VisitsWalletScreen(
                         Text(if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else stringResource(R.string.client_money, clientMoney(quote?.moneyPaid ?: appointment.moneyPaid)), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         if (appointment.status == AppointmentStatus.EXPECTED) TextButton(onClick = { cancelId = appointment.id }) { Text(stringResource(R.string.client_cancel), color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = { detailId = appointment.id }) { Text(stringResource(R.string.client_details)) }
-                    }
-                }
-            }
-        }
-        sessions.forEach { session ->
-            val wash = snapshot.washes.find { it.id == session.washId }
-            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LocalCarWash, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(wash?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(if (session.status == SessionStatus.ACTIVE) R.string.client_session_active else R.string.client_session_finished), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Text(stringResource(R.string.client_session_post, session.post, "${clientDate(session.startedAt)} · ${clientTime(session.startedAt)}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (session.status == SessionStatus.ACTIVE) {
-                        Text(stringResource(R.string.client_session_balance, clientMoney(session.balance)), style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { onSession(session.id) }) { Text(stringResource(R.string.client_session_resume)) }
-                    }
-                    if (session.status == SessionStatus.FINISHED) {
-                        SummaryLine(stringResource(R.string.client_pay_at_wash), stringResource(R.string.client_money, clientMoney(session.balance - session.bonusSpend)))
-                        Text(stringResource(R.string.client_visit_cashback, clientMoney(session.cashback)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

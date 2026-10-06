@@ -27,6 +27,13 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     private val userKey = stringPreferencesKey("current_user")
     private val themeKey = stringPreferencesKey("theme_mode")
     private val deliveredRemindersKey = stringSetPreferencesKey("delivered_visit_reminders")
+    private val submittedApplicationsKey = stringSetPreferencesKey("submitted_wash_applications")
+    internal val submittedApplicationIds = store.data.catch { error ->
+        if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+    }.map { preferences -> preferences[submittedApplicationsKey].orEmpty() }
+    internal suspend fun addSubmittedApplication(id: String) {
+        store.edit { preferences -> preferences[submittedApplicationsKey] = preferences[submittedApplicationsKey].orEmpty() + id }
+    }
     internal val settings = store.data.catch { error ->
         if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
     }.map { preferences ->

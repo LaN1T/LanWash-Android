@@ -30,21 +30,12 @@ fun AppSnapshot.paymentQuote(appointment: Appointment, now: Long = System.curren
         BonusEngine.cashback(appointment.total, spend, rules), false)
 }
 
-fun AppSnapshot.selfServicePostAvailable(wash: Wash, post: Int, now: Long = System.currentTimeMillis()): Boolean =
-    wash.type != WashType.CLASSIC && post in 1..wash.posts &&
-        sessions.none { it.washId == wash.id && it.post == post && it.status == SessionStatus.ACTIVE } &&
-        appointments.none { it.washId == wash.id && it.post == post && it.isReservationActive(now) }
-
-/** Self-service has no planned finish in this demo, so it cannot overlap an existing reservation. */
 fun AppSnapshot.freePosts(wash: Wash, now: Long = System.currentTimeMillis()): Int = (1..wash.posts).count { post ->
-    sessions.none { it.washId == wash.id && it.post == post && it.status == SessionStatus.ACTIVE } &&
-        appointments.none { booking -> booking.washId == wash.id && booking.post == post &&
-            if (wash.type == WashType.CLASSIC) booking.status == AppointmentStatus.EXPECTED &&
-                now >= booking.startAt && now < booking.startAt + booking.durationMinutes * 60_000L
-            else booking.isReservationActive(now) }
+    appointments.none { booking -> booking.washId == wash.id && booking.post == post &&
+        booking.status == AppointmentStatus.EXPECTED && now >= booking.startAt && now < booking.startAt + booking.durationMinutes * 60_000L }
 }
 
-enum class VisitKind { APPOINTMENT, SESSION, RECEIPT }
+enum class VisitKind { APPOINTMENT, RECEIPT }
 
 data class VisitRecord(
     val sourceId: String,
@@ -64,11 +55,6 @@ fun AppSnapshot.completedVisits(): List<VisitRecord> {
         ownerByWash[booking.washId]?.let { owner -> VisitRecord(booking.id, booking.userId, owner, booking.washId,
             booking.completedAt ?: booking.startAt, booking.moneyPaid, booking.cashback, booking.bonusSpend, VisitKind.APPOINTMENT) }
     }
-    val washed = sessions.filter { it.status == SessionStatus.FINISHED }.mapNotNull { session ->
-        ownerByWash[session.washId]?.let { owner -> VisitRecord(session.id, session.userId, owner, session.washId,
-            session.finishedAt ?: session.startedAt, session.balance - session.bonusSpend, session.cashback,
-            session.bonusSpend, VisitKind.SESSION) }
-    }
     val receipts = receiptClaims.filter { it.approved == true }.mapNotNull { claim ->
         ownerByWash[claim.washId]?.let { owner ->
             val source = "receipt:${claim.id}"
@@ -79,5 +65,5 @@ fun AppSnapshot.completedVisits(): List<VisitRecord> {
                 earned, 0, VisitKind.RECEIPT)
         }
     }
-    return booked + washed + receipts
+    return booked + receipts
 }

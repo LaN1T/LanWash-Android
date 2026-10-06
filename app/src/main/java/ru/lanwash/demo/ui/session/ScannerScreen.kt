@@ -40,9 +40,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-fun ScannerScreen(snapshot: AppSnapshot, washId: String?, onBack: () -> Unit, onCode: (String) -> Unit) {
+fun ScannerScreen(snapshot: AppSnapshot, onBack: () -> Unit, onCode: (String) -> Unit) {
     val context = LocalContext.current
-    val now = rememberAppNow()
     var permitted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
     var code by remember { mutableStateOf("") }
@@ -60,18 +59,9 @@ fun ScannerScreen(snapshot: AppSnapshot, washId: String?, onBack: () -> Unit, on
             LwPrimaryButton(stringResource(R.string.scanner_scan), { onCode(code.trim()) }, Modifier.fillMaxWidth(), enabled = code.isNotBlank())
             HorizontalDivider()
             Text(stringResource(R.string.session_demo), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (washId != null) {
-                val wash = snapshot.washes.find { it.id == washId }
-                val availablePosts = if (wash == null) emptyList() else (1..wash.posts).filter { snapshot.selfServicePostAvailable(wash, it, now) }
-                availablePosts.take(4).forEach { post ->
-                    OutlinedButton({ onCode("lanwash:post:$washId:$post") }, Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(R.string.scanner_demo_post, post)) }
-                }
-                if (availablePosts.isEmpty()) Text(stringResource(R.string.scanner_no_post))
-            } else {
-                val user = snapshot.currentUser
-                val appointment = AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty())
-                if (appointment != null) OutlinedButton({ onCode("lanwash:booking:${appointment.id}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.scanner_demo_client)) }
-            }
+            val user = snapshot.currentUser
+            val appointment = AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty())
+            if (appointment != null) OutlinedButton({ onCode("lanwash:booking:${appointment.id}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.scanner_demo_client)) }
         }
     }
 }

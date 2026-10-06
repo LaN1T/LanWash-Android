@@ -72,13 +72,6 @@ internal fun AppointmentBadge(status: AppointmentStatus) {
 }
 
 @Composable
-internal fun washTypeText(type: WashType): String = stringResource(when (type) {
-    WashType.SELF_SERVICE -> R.string.business_type_self
-    WashType.CLASSIC -> R.string.business_type_classic
-    WashType.COMBINED -> R.string.business_type_combined
-})
-
-@Composable
 internal fun applicationStatusText(status: ApplicationStatus): String = stringResource(when (status) {
     ApplicationStatus.PENDING -> R.string.business_application_pending
     ApplicationStatus.APPROVED -> R.string.business_application_approved

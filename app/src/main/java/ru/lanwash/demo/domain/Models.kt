@@ -8,11 +8,6 @@ enum class Role(val title: String) {
 }
 
 @Serializable
-enum class WashType(val title: String) {
-    SELF_SERVICE("Самообслуживание"), CLASSIC("Классическая"), COMBINED("Комбинированная")
-}
-
-@Serializable
 enum class ThemeMode(val title: String) {
     SYSTEM("Как на устройстве"), LIGHT("Светлая"), DARK("Тёмная")
 }
@@ -34,7 +29,6 @@ data class Wash(
     val ownerId: String,
     val name: String,
     val address: String,
-    val type: WashType,
     val latitude: Double,
     val longitude: Double,
     val posts: Int,
@@ -45,6 +39,7 @@ data class Wash(
     val hours: String = "08:00–22:00",
     val published: Boolean = true,
     val open: Boolean = true,
+    val logoPath: String? = null,
 )
 
 @Serializable
@@ -144,26 +139,6 @@ data class WalletOperation(
 )
 
 @Serializable
-enum class SessionStatus(val title: String) {
-    ACTIVE("Идёт мойка"), FINISHED("Завершена")
-}
-
-@Serializable
-data class Session(
-    val id: String,
-    val userId: String,
-    val washId: String,
-    val post: Int,
-    val startedAt: Long,
-    val balance: Int = 0,
-    val status: SessionStatus = SessionStatus.ACTIVE,
-    val finishedAt: Long? = null,
-    val bonusSpend: Int = 0,
-    val cashback: Int = 0,
-    val loyaltyRulesQuote: LoyaltyRules? = null,
-)
-
-@Serializable
 data class LoyaltyRules(
     val ownerId: String,
     val cashbackPercent: Int = 10,
@@ -185,9 +160,30 @@ data class BusinessApplication(
     val address: String,
     val taxId: String,
     val posts: Int,
-    val type: WashType,
     val status: ApplicationStatus = ApplicationStatus.PENDING,
     val rejectionReason: String = "",
+)
+
+@Serializable
+data class WashApplicationService(val name: String, val price: Int)
+
+@Serializable
+data class WashApplication(
+    val id: String,
+    val contactName: String,
+    val phone: String,
+    val washName: String,
+    val address: String,
+    val posts: Int,
+    val services: List<WashApplicationService>,
+    val logoPath: String? = null,
+    val photoPaths: List<String> = emptyList(),
+    val status: ApplicationStatus = ApplicationStatus.PENDING,
+    val rejectionReason: String = "",
+    val createdAt: Long = 0L,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val washId: String? = null,
 )
 
 @Serializable
@@ -244,9 +240,9 @@ data class AppSnapshot(
     val appointments: List<Appointment> = emptyList(),
     val bonusLots: List<BonusLot> = emptyList(),
     val operations: List<WalletOperation> = emptyList(),
-    val sessions: List<Session> = emptyList(),
     val rules: List<LoyaltyRules> = emptyList(),
     val applications: List<BusinessApplication> = emptyList(),
+    val washApplications: List<WashApplication> = emptyList(),
     val complaints: List<Complaint> = emptyList(),
     val employees: List<Employee> = emptyList(),
     val receiptClaims: List<ReceiptClaim> = emptyList(),
@@ -265,5 +261,4 @@ data class AppSnapshot(
         return (walletBalance(userId, ownerId, now) - reserved).coerceAtLeast(0)
     }
     fun rulesFor(ownerId: String): LoyaltyRules = rules.find { it.ownerId == ownerId } ?: LoyaltyRules(ownerId)
-    fun activeSession(userId: String): Session? = sessions.find { it.userId == userId && it.status == SessionStatus.ACTIVE }
 }

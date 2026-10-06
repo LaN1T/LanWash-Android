@@ -7,6 +7,7 @@ import android.graphics.PointF
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
@@ -38,6 +39,7 @@ import com.yandex.mapkit.user_location.UserLocationObjectListener
 import com.yandex.mapkit.user_location.UserLocationView
 import com.yandex.mapkit.layers.ObjectEvent
 import com.yandex.runtime.image.ImageProvider
+import kotlinx.coroutines.withContext
 import ru.lanwash.demo.R
 
 const val MOSCOW_LATITUDE = 55.7650
@@ -54,7 +56,7 @@ class MapViewport(var latitude: Double = MOSCOW_LATITUDE, var longitude: Double 
     }
 }
 
-data class WashMarker(val id: String, val latitude: Double, val longitude: Double, val selected: Boolean)
+data class WashMarker(val id: String, val latitude: Double, val longitude: Double, val selected: Boolean, val logoPath: String? = null)
 
 class WashMapController internal constructor() {
     internal var mapView: MapView? = null
@@ -62,6 +64,7 @@ class WashMapController internal constructor() {
     internal var locationManager: LocationManager? = null
     internal var onMarkerClick: (String) -> Unit = {}
     internal var appliedMarkers: List<WashMarker>? = null
+    internal var appliedLogos: kotlin.collections.Map<String, Bitmap> = emptyMap()
     internal var userLocationObjectListener: UserLocationObjectListener? = null
     internal val tapListener = MapObjectTapListener { mapObject, _ ->
         val id = mapObject.userData as? String
@@ -166,6 +169,7 @@ fun WashMap(
     onMarkerClick: (String) -> Unit,
     onMapClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMapTap: ((Double, Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -199,6 +203,7 @@ fun WashMap(
         }
     }
     val currentOnMapClick by rememberUpdatedState(onMapClick)
+    val currentOnMapTap by rememberUpdatedState(onMapTap)
     DisposableEffect(mapView) {
         val map = mapView.mapWindow.map
         map.move(CameraPosition(Point(viewport.latitude, viewport.longitude), viewport.zoom.toFloat(), 0f, 0f))
@@ -208,7 +213,10 @@ fun WashMap(
             viewport.zoom = position.zoom.toDouble()
         }
         val inputListener = object : InputListener {
-            override fun onMapTap(map: Map, point: Point) = currentOnMapClick()
+            override fun onMapTap(map: Map, point: Point) {
+                val tap = currentOnMapTap
+                if (tap != null) tap(point.latitude, point.longitude) else currentOnMapClick()
+            }
             override fun onMapLongTap(map: Map, point: Point) {}
         }
         map.addCameraListener(cameraListener)
@@ -246,17 +254,29 @@ fun WashMap(
         }
     }
     val locationManager = remember(mapView) { MapKitFactory.getInstance().createLocationManager().also { controller.locationManager = it } }
+    val logoPaths = markers.mapNotNull { it.logoPath }.distinct()
+    val logos by produceState(emptyMap<String, Bitmap>(), logoPaths) {
+        value = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            logoPaths.mapNotNull { path -> decodeLogo(path)?.let { path to it } }.toMap()
+        }
+    }
+    val logoPins = remember { mutableMapOf<String, Bitmap>() }
     AndroidView(factory = { mapView }, modifier = modifier, update = { view ->
         val map = view.mapWindow.map
         if (map.isNightModeEnabled != nightMode) map.isNightModeEnabled = nightMode
         controller.onMarkerClick = onMarkerClick
         if (userLocationLayer.isVisible != showUserLocation) userLocationLayer.isVisible = showUserLocation
-        if (controller.appliedMarkers != markers) {
+        if (controller.appliedMarkers != markers || controller.appliedLogos != logos) {
             controller.appliedMarkers = markers
+            controller.appliedLogos = logos
             markerCollection.clear()
             markers.forEach { marker ->
+                val logo = marker.logoPath?.let { logos[it] }
+                val icon = if (logo == null) (if (marker.selected) pins.second else pins.first) else logoPins.getOrPut("${marker.logoPath}:${marker.selected}") {
+                    logoPin(context.resources, logo, marker.selected)
+                }
                 markerCollection.addPlacemark(Point(marker.latitude, marker.longitude)).apply {
-                    setIcon(ImageProvider.fromBitmap(if (marker.selected) pins.second else pins.first))
+                    setIcon(ImageProvider.fromBitmap(icon))
                     setIconStyle(IconStyle().setAnchor(PointF(0.5f, 0.5f)))
                     zIndex = if (marker.selected) 10f else 0f
                     userData = marker.id
@@ -267,9 +287,44 @@ fun WashMap(
     })
 }
 
+private fun decodeLogo(path: String): Bitmap? {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth < 1 || bounds.outHeight < 1) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 96) sample *= 2
+    return android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+private fun logoPin(resources: android.content.res.Resources, logo: Bitmap, selected: Boolean): Bitmap {
+    val density = resources.displayMetrics.density
+    val size = ((if (selected) 40 else 30) * density).toInt()
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    val c = size / 2f
+    if (selected) { p.color = 0x552364e4; canvas.drawCircle(c, c, c, p) }
+    val outer = c - (if (selected) 2 else 1) * density
+    p.color = android.graphics.Color.WHITE; canvas.drawCircle(c, c, outer, p)
+    val inner = outer - 1.5f * density
+    canvas.save()
+    canvas.clipPath(android.graphics.Path().apply { addCircle(c, c, inner, android.graphics.Path.Direction.CW) })
+    val scale = maxOf(inner * 2 / logo.width, inner * 2 / logo.height)
+    val width = logo.width * scale
+    val height = logo.height * scale
+    val left = c - width / 2
+    val top = c - height / 2
+    canvas.drawBitmap(logo, null, android.graphics.RectF(left, top, left + width, top + height), p)
+    canvas.restore()
+    p.style = Paint.Style.STROKE
+    p.strokeWidth = 1.5f * density
+    p.color = 0xff2364e4.toInt()
+    canvas.drawCircle(c, c, inner - p.strokeWidth / 2, p)
+    return bitmap
+}
+
 private fun pin(resources: android.content.res.Resources, selected: Boolean): Bitmap {
     val density = resources.displayMetrics.density
-    val size = ((if (selected) 52 else 40) * density).toInt()
+    val size = ((if (selected) 40 else 30) * density).toInt()
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap); val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val c = size / 2f

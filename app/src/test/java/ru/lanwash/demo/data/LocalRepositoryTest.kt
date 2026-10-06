@@ -57,9 +57,9 @@ class LocalRepositoryTest {
         return LocalLanWashRepository(testStorage, settings, clock).also { repositories += it }
     }
 
-    @Test fun seedIncludesAllThreeWashTypesAndFourRoles() = runBlocking {
+    @Test fun seedIncludesClassicWashesAndFourRoles() = runBlocking {
         val snapshot = data()
-        assertEquals(WashType.entries.toSet(), snapshot.washes.filter { it.published }.map { it.type }.toSet())
+        assertTrue(snapshot.washes.isNotEmpty())
         assertEquals(Role.entries.toSet(), snapshot.users.map { it.role }.toSet())
     }
 
@@ -91,62 +91,9 @@ class LocalRepositoryTest {
         assertEquals(1, data().operations.count { it.id == "payment:${visit.id}" })
     }
 
-    @Test fun activeSessionAndBalanceRestoreFromRoom() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        val active = repo.startSession("tverskaya", 1)
-        repo.topUpSession(active.id, 300)
-        val restored = createRepository(DemoStorage(database))
-        val snapshot = withTimeout(30_000) { restored.snapshot.first { it.ready } }
-        assertEquals("client", snapshot.currentUser?.id)
-        assertEquals(active.id, snapshot.activeSession("client")?.id)
-        assertEquals(300, snapshot.activeSession("client")?.balance)
-    }
 
-    @Test fun finishedSessionAwardsOnceAndAllowsNewSession() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        val session = repo.startSession("tverskaya", 1)
-        assertEquals(session.id, repo.startSession("tverskaya", 1).id)
-        repo.topUpSession(session.id, 300)
-        val finished = repo.finishSession(session.id, 90)
-        assertEquals(21, finished.cashback)
-        assertEquals(finished, repo.finishSession(session.id, 90))
-        assertEquals(1, data().operations.count { it.id == "cashback:${session.id}" })
-        assertNotEquals(session.id, repo.startSession("tverskaya", 1).id)
-    }
 
-    @Test fun activeSessionKeepsLoyaltyPromiseAfterOwnerChangesRulesAndRestart() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        val session = repo.startSession("tverskaya", 1)
-        repo.topUpSession(session.id, 300)
-        repo.signInDemo(Role.OWNER)
-        repo.updateLoyaltyRules(20, 50, 7)
-        repo.signInDemo(Role.CLIENT)
-        repo = createRepository()
-        withTimeout(30_000) { repo.snapshot.first { it.ready } }
-        assertEquals(LoyaltyRules("owner"), data().activeSession("client")?.loyaltyRulesQuote)
-        assertTrue(runCatching { repo.finishSession(session.id, 91) }.isFailure)
-        val finished = repo.finishSession(session.id, 90)
-        assertEquals(21, finished.cashback)
-        val lot = data().bonusLots.single { it.id == "cashback:${session.id}" }
-        assertEquals(90 * BonusEngine.DAY_MILLIS, lot.expiresAt - lot.createdAt)
-        val next = repo.startSession("tverskaya", 1)
-        assertEquals(LoyaltyRules("owner", 20, 50, 7), next.loyaltyRulesQuote)
-        repo.topUpSession(next.id, 300)
-        assertEquals(30, repo.finishSession(next.id, 150).cashback)
-    }
 
-    @Test fun sessionsStoredBeforeLoyaltySnapshotRemainReadable() = runBlocking {
-        val legacy = Session("legacy-session", "client", "tverskaya", 1, System.currentTimeMillis(), balance = 200)
-        val stored = storage.load()
-        storage.save(stored.copy(snapshot = stored.snapshot.copy(sessions = stored.snapshot.sessions + legacy)))
-        database.dao().insertSessions(listOf(SessionRow(legacy.id,
-            """{"id":"legacy-session","userId":"client","washId":"tverskaya","post":1,"startedAt":${legacy.startedAt},"balance":200}""")))
-        repo = createRepository()
-        withTimeout(30_000) { repo.snapshot.first { it.ready } }
-        repo.signInDemo(Role.CLIENT)
-        assertNull(data().activeSession("client")?.loyaltyRulesQuote)
-        assertEquals(20, repo.finishSession(legacy.id, 0).cashback)
-    }
 
     @Test fun clientCannotConfirmPaymentsOrChangeOwnerRules() = runBlocking {
         repo.signInDemo(Role.CLIENT)
@@ -213,9 +160,9 @@ class LocalRepositoryTest {
 
     @Test fun ownerCreatesUnpublishedWashAndModerationApplicationTogether() = runBlocking {
         repo.signInDemo(Role.CLIENT)
-        assertTrue(runCatching { repo.createWash("Новая мойка", "Москва, улица Садовая, 2", WashType.COMBINED, 4) }.isFailure)
+        assertTrue(runCatching { repo.createWash("Новая мойка", "Москва, улица Садовая, 2", 4) }.isFailure)
         repo.signInDemo(Role.OWNER)
-        val wash = repo.createWash("Новая мойка", "Москва, улица Садовая, 2", WashType.COMBINED, 4, "7700000009")
+        val wash = repo.createWash("Новая мойка", "Москва, улица Садовая, 2", 4, "7700000009")
         val snapshot = data()
         assertFalse(wash.published)
         assertEquals("owner", wash.ownerId)
@@ -333,16 +280,6 @@ class LocalRepositoryTest {
         assertTrue(runCatching { repo.addCar("Lucid\n", "Air", "A124AA", "77") }.isFailure)
     }
 
-    @Test fun selfServiceCannotStartOnPostOccupiedByCurrentAppointment() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        val now = System.currentTimeMillis()
-        val blocker = Appointment("booking-current", "client-2", "arbat", "bmw", listOf("arbat-basic"), now - 60_000, 40, 800, post = 1)
-        storage.save(PersistentState(data().copy(appointments = data().appointments + blocker), database.dao().credentials()))
-        val restored = createRepository(DemoStorage(database))
-        withTimeout(30_000) { restored.snapshot.first { it.ready } }
-        assertTrue(runCatching { restored.startSession("arbat", 1) }.isFailure)
-        assertEquals(4, restored.startSession("arbat", 4).post)
-    }
 
     @Test fun reminderClaimIsExclusiveAndRoomReflectsPaymentBeforeWorkerCheck() = runBlocking {
         val key = "claim-test:${java.util.UUID.randomUUID()}"
@@ -473,7 +410,6 @@ class LocalRepositoryTest {
         val repaired = data()
         val wash = repaired.washes.single { it.id == "akvasim" }
         assertEquals("owner-akvasim", wash.ownerId)
-        assertEquals(WashType.CLASSIC, wash.type)
         assertTrue(wash.published)
         assertEquals(55.59105, wash.latitude, 0.00001)
         assertEquals(37.60225, wash.longitude, 0.00001)
@@ -560,34 +496,7 @@ class LocalRepositoryTest {
         assertEquals(refreshed.appointments, storage.load().snapshot.appointments)
     }
 
-    @Test fun combinedPostCannotStartSelfServiceImmediatelyBeforeItsBookingOrPreviousDay() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        repo.cancelAppointment("appointment-demo")
-        val zone = ZoneId.of("Europe/Moscow")
-        val start = LocalDate.now(zone).plusDays(1).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
-        val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
-        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
-        clock.millis = start - 60_000
-        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
-        clock.millis = start
-        assertTrue(runCatching { repo.startSession("arbat", booking.post) }.isFailure)
-        assertNull(data().activeSession("client"))
-        repo.cancelAppointment(booking.id)
-        val remainingReservation = data().appointments.any { it.washId == "arbat" && it.post == booking.post && it.isReservationActive(clock.now()) }
-        assertFalse(remainingReservation)
-        assertEquals(booking.post, repo.startSession("arbat", booking.post).post)
-    }
 
-    @Test fun selfServiceOccupancyChangesAvailablePostCountAndRestoresItOnFinish() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        val wash = data().washes.single { it.id == "tverskaya" }
-        val before = data().freePosts(wash, clock.now())
-        val active = repo.startSession(wash.id, 1)
-        assertEquals(before - 1, data().freePosts(wash, clock.now()))
-        assertEquals(before - 1, data().washes.single { it.id == wash.id }.freePosts)
-        repo.finishSession(active.id)
-        assertEquals(before, data().freePosts(wash, clock.now()))
-    }
 
     @Test fun approvedReceiptIsOneVisitWithActorChannelAndApprovalDateEvenAfterRestart() = runBlocking {
         repo.register("Новый клиент", "+79995556677", "NewClient2026!")
@@ -627,5 +536,65 @@ class LocalRepositoryTest {
         val claim = Json.decodeFromString<ReceiptClaim>("""{"id":"old-receipt","userId":"client","washId":"arbat","amount":100,"createdAt":1,"approved":true}""")
         assertNull(claim.approvedAt)
         assertEquals(0, claim.cashback)
+    }
+
+    @Test fun approvedWashApplicationCreatesOwnerAccountAndPublishedWash() = runBlocking {
+        val services = listOf(WashApplicationService("Комплекс", 900), WashApplicationService("Базовая", 500))
+        val application = repo.submitWashApplication("Пётр Сидоров", "+79998887766", "Мойка у дома", "Москва, Ленинский проспект, 10", 3, services, null, emptyList())
+        assertEquals(ApplicationStatus.PENDING, application.status)
+        assertTrue(application.id in repo.submittedApplicationIds.first())
+        assertTrue(runCatching { repo.decideWashApplication(application.id, true, latitude = 55.7, longitude = 37.6) }.isFailure)
+        repo.signInDemo(Role.ADMIN)
+        assertTrue(runCatching { repo.decideWashApplication(application.id, true) }.isFailure)
+        repo.decideWashApplication(application.id, true, latitude = 55.7, longitude = 37.6)
+        val snapshot = data()
+        val decided = snapshot.washApplications.single { it.id == application.id }
+        assertEquals(ApplicationStatus.APPROVED, decided.status)
+        val wash = snapshot.washes.single { it.id == decided.washId }
+        assertTrue(wash.published)
+        assertEquals("Мойка у дома", wash.name)
+        assertEquals(55.7, wash.latitude, 0.00001)
+        val owner = snapshot.users.single { it.id == wash.ownerId }
+        assertEquals(Role.OWNER, owner.role)
+        assertEquals(owner.id, owner.ownerId)
+        assertEquals("+79998887766", owner.phone)
+        assertEquals(setOf("${wash.id}-s0", "${wash.id}-s1"), snapshot.services.filter { it.washId == wash.id }.map { it.id }.toSet())
+        assertTrue(runCatching { repo.decideWashApplication(application.id, true, latitude = 55.7, longitude = 37.6) }.isFailure)
+        assertTrue(runCatching {
+            repo.submitWashApplication("Повтор", "+79998887766", "Другая мойка", "Москва, улица Новая, 5", 2, services, null, emptyList())
+        }.isSuccess)
+        repo.signOut()
+        repo.signIn("89998887766", DemoData.DEMO_PASSWORD)
+        assertEquals(owner.id, data().currentUserId)
+    }
+
+    @Test fun rejectedWashApplicationKeepsReasonAndCreatesNothing() = runBlocking {
+        val application = repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 2,
+            listOf(WashApplicationService("Базовая", 500)), null, emptyList())
+        repo.signInDemo(Role.ADMIN)
+        assertTrue(runCatching { repo.decideWashApplication(application.id, false, "  ") }.isFailure)
+        repo.decideWashApplication(application.id, false, "Недостаточно документов")
+        val decided = data().washApplications.single { it.id == application.id }
+        assertEquals(ApplicationStatus.REJECTED, decided.status)
+        assertEquals("Недостаточно документов", decided.rejectionReason)
+        assertNull(decided.washId)
+        assertTrue(data().users.none { it.phone == "+79991110022" })
+    }
+
+    @Test fun washApplicationValidationRejectsBadInputWithoutAccount() = runBlocking {
+        val services = listOf(WashApplicationService("Базовая", 500))
+        assertTrue(runCatching { repo.submitWashApplication("Я", "+79991110022", "Мойка", "Москва, Садовая, 1", 2, services, null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "123", "Мойка", "Москва, Садовая, 1", 2, services, null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "+79991110022", "М", "Москва, Садовая, 1", 2, services, null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Мск", 2, services, null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 0, services, null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 2, emptyList(), null, emptyList()) }.isFailure)
+        assertTrue(runCatching { repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 2, listOf(WashApplicationService("Базовая", 0)), null, emptyList()) }.isFailure)
+        assertTrue(data().washApplications.isEmpty())
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching {
+            repo.decideWashApplication(repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 2, services, null, emptyList()).id,
+                true, latitude = 55.7, longitude = 37.6)
+        }.isFailure)
     }
 }

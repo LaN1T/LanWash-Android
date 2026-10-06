@@ -22,6 +22,6 @@ abstract class RepositoryModule {
         @Provides
         @Singleton
         fun database(@ApplicationContext context: Context): DemoDatabase =
-            Room.databaseBuilder(context, DemoDatabase::class.java, "lanwash.db").build()
+            Room.databaseBuilder(context, DemoDatabase::class.java, "lanwash.db").fallbackToDestructiveMigration().build()
     }
 }
