@@ -165,7 +165,7 @@ data class BusinessApplication(
 )
 
 @Serializable
-data class WashApplicationService(val name: String, val price: Int)
+data class WashApplicationService(val name: String, val price: Int, val description: String = "", val extra: Boolean = false)
 
 @Serializable
 data class WashApplication(

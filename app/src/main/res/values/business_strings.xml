@@ -170,4 +170,11 @@
     <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон, пароль — демонстрационный.</string>
     <string name="business_apply_submit">Отправить заявку</string>
     <string name="business_apply_my_list">Мои заявки</string>
+    <string name="business_apply_pin_preview">Так будет выглядеть пин на карте</string>
+    <string name="business_apply_service_description">Описание (необязательно)</string>
+    <string name="business_apply_service_extra">Доп. услуга</string>
+    <string name="business_service_extra_badge">Доп.</string>
+    <string name="logo_crop_title">Кадрирование логотипа</string>
+    <string name="logo_crop_result">Итог: пин на карте и значок мойки</string>
+    <string name="logo_crop_done">Готово</string>
 </resources>

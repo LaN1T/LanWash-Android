@@ -23,6 +23,8 @@ interface LanWashRepository {
     suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
         services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>): WashApplication
     suspend fun decideWashApplication(id: String, approve: Boolean, reason: String = "", latitude: Double? = null, longitude: Double? = null)
+    val favoriteWashIds: Flow<Set<String>>
+    suspend fun toggleFavorite(washId: String)
     suspend fun updateService(id: String, price: Int, enabled: Boolean)
     suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int)
     suspend fun addEmployee(washId: String, name: String, position: String, phone: String = "", temporaryPassword: String = "LanWash2026!"): Employee

@@ -22,6 +22,7 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
     private val _bookingId = MutableStateFlow<String?>(null)
     val bookingId = _bookingId.asStateFlow()
     val submittedApplicationIds = repository.submittedApplicationIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val favoriteWashIds = repository.favoriteWashIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     init {
         viewModelScope.launch {
             repository.snapshot.filter { it.ready && it.loadError == null }

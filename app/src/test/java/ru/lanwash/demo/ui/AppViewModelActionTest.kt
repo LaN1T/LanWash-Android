@@ -42,6 +42,7 @@ class AppViewModelActionTest {
             when (method.name) {
                 "getSnapshot" -> snapshots
                 "getSubmittedApplicationIds" -> MutableStateFlow(emptySet<String>())
+                "getFavoriteWashIds" -> MutableStateFlow(emptySet<String>())
                 else -> error("Unexpected repository call: ${method.name}")
             }
         } as LanWashRepository

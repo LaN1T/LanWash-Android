@@ -277,6 +277,10 @@ class LocalLanWashRepository @Inject constructor(
 
     override val submittedApplicationIds: Flow<Set<String>> = settings.submittedApplicationIds
 
+    override val favoriteWashIds: Flow<Set<String>> = settings.favoriteWashIds
+
+    override suspend fun toggleFavorite(washId: String) = settings.toggleFavorite(washId)
+
     override suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
         services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>): WashApplication {
         require(contactName.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
@@ -291,7 +295,7 @@ class LocalLanWashRepository @Inject constructor(
         }
         val application = transaction { data, _, secrets ->
             val created = WashApplication(newId("wash-application"), contactName.trim(), normalizePhone(phone), washName.trim(),
-                address.trim(), posts, services.map { WashApplicationService(it.name.trim(), it.price) },
+                address.trim(), posts, services.map { WashApplicationService(it.name.trim(), it.price, it.description.trim(), it.extra) },
                 logoPath = logoPath, photoPaths = photoPaths, createdAt = clock.now())
             Triple(data.copy(washApplications = data.washApplications + created), secrets, created)
         }
@@ -318,7 +322,7 @@ class LocalLanWashRepository @Inject constructor(
             val wash = Wash(washId, ownerAccount.id, application.washName, application.address, latitude, longitude,
                 application.posts, application.posts, 0.0, 0, 0.0, published = true, logoPath = application.logoPath)
             val services = application.services.mapIndexed { index, service ->
-                Service("$washId-s$index", washId, service.name, "", service.price, 40)
+                Service("$washId-s$index", washId, service.name, service.description, service.price, if (service.extra) 15 else 40, extra = service.extra)
             }
             val decided = application.copy(status = ApplicationStatus.APPROVED, latitude = latitude, longitude = longitude, washId = washId)
             Triple(data.copy(

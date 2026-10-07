@@ -99,8 +99,14 @@ private fun AdminApplications(
                 Text(stringResource(R.string.business_wash_application_posts, application.posts),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 application.services.forEach { service ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(service.name, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(service.name, style = MaterialTheme.typography.bodySmall)
+                                if (service.extra) LwBadge(stringResource(R.string.business_service_extra_badge))
+                            }
+                            if (service.description.isNotBlank()) Text(service.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(money(service.price), style = MaterialTheme.typography.bodySmall)
                     }
                 }

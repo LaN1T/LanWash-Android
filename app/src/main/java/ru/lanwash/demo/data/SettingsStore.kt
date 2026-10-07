@@ -34,6 +34,16 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     internal suspend fun addSubmittedApplication(id: String) {
         store.edit { preferences -> preferences[submittedApplicationsKey] = preferences[submittedApplicationsKey].orEmpty() + id }
     }
+    private val favoriteWashesKey = stringSetPreferencesKey("favorite_wash_ids")
+    internal val favoriteWashIds = store.data.catch { error ->
+        if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+    }.map { preferences -> preferences[favoriteWashesKey].orEmpty() }
+    internal suspend fun toggleFavorite(id: String) {
+        store.edit { preferences ->
+            val current = preferences[favoriteWashesKey].orEmpty()
+            preferences[favoriteWashesKey] = if (id in current) current - id else current + id
+        }
+    }
     internal val settings = store.data.catch { error ->
         if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
     }.map { preferences ->

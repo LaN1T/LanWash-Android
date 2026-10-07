@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,11 +39,14 @@ import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.auth.PhoneField
 import ru.lanwash.demo.ui.components.*
+import ru.lanwash.demo.ui.map.washLogoPin
 import ru.lanwash.demo.ui.theme.extendedColors
 
 private class ServiceInput(name: String = "", price: String = "") {
     var name by mutableStateOf(name)
     var price by mutableStateOf(price)
+    var description by mutableStateOf("")
+    var extra by mutableStateOf(false)
 }
 
 private suspend fun copyToStorage(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -121,9 +125,10 @@ private fun BusinessApplyForm(
     var posts by rememberSaveable { mutableStateOf("") }
     val services = remember { mutableStateListOf(ServiceInput()) }
     var logoPath by remember { mutableStateOf<String?>(null) }
+    var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
     val photoPaths = remember { mutableStateListOf<String>() }
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch { runCatching { logoPath = copyToStorage(context, uri) } }
+        if (uri != null) cropSource = uri
     }
     val photosPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         scope.launch { uris.forEach { uri -> runCatching { photoPaths += copyToStorage(context, uri) } } }
@@ -157,6 +162,12 @@ private fun BusinessApplyForm(
                     Icon(Icons.Outlined.Close, stringResource(R.string.business_apply_service_remove))
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(service.description, { service.description = it.take(120) }, Modifier.weight(1f), enabled = !loading, singleLine = true,
+                    label = { Text(stringResource(R.string.business_apply_service_description)) }, shape = RoundedCornerShape(12.dp))
+                FilterChip(selected = service.extra, onClick = { service.extra = !service.extra }, enabled = !loading,
+                    label = { Text(stringResource(R.string.business_apply_service_extra)) })
+            }
         }
         OutlinedButton({ services += ServiceInput() }, Modifier.fillMaxWidth(), enabled = !loading, shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.business_apply_service_add))
@@ -170,6 +181,16 @@ private fun BusinessApplyForm(
             }
             if (logoPath != null) IconButton(onClick = { logoPath = null }, enabled = !loading) {
                 Icon(Icons.Outlined.Close, stringResource(R.string.business_apply_photo_remove))
+            }
+        }
+        val logoBitmap = rememberWashLogo(logoPath)
+        if (logoBitmap != null) {
+            val density = LocalDensity.current.density
+            val pin = remember(logoBitmap) { washLogoPin(logoBitmap, 64, density) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(pin.asImageBitmap(), null, Modifier.size(64.dp))
+                Text(stringResource(R.string.business_apply_pin_preview), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         LwSectionTitle(stringResource(R.string.business_apply_photos))
@@ -191,10 +212,14 @@ private fun BusinessApplyForm(
             onSubmit(name.trim(), "+7$phone", washName.trim(), address.trim(), posts.toInt(),
                 services.mapNotNull { service ->
                     val price = service.price.toIntOrNull()
-                    if (service.name.trim().isNotEmpty() && price != null && price > 0) WashApplicationService(service.name.trim(), price) else null
+                    if (service.name.trim().isNotEmpty() && price != null && price > 0)
+                        WashApplicationService(service.name.trim(), price, service.description.trim(), service.extra) else null
                 }, logoPath, photoPaths.toList())
         }, Modifier.fillMaxWidth(), enabled = valid && !loading)
         if (onList != null) TextButton(onList, Modifier.fillMaxWidth()) { Text(stringResource(R.string.business_apply_my_list)) }
         Spacer(Modifier.height(16.dp))
+    }
+    cropSource?.let { uri ->
+        LogoCropDialog(uri, onDismiss = { cropSource = null }, onDone = { path -> logoPath = path; cropSource = null })
     }
 }

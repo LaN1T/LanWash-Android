@@ -56,7 +56,8 @@ class MapViewport(var latitude: Double = MOSCOW_LATITUDE, var longitude: Double 
     }
 }
 
-data class WashMarker(val id: String, val latitude: Double, val longitude: Double, val selected: Boolean, val logoPath: String? = null)
+data class WashMarker(val id: String, val latitude: Double, val longitude: Double, val selected: Boolean,
+    val logoPath: String? = null, val favorite: Boolean = false)
 
 class WashMapController internal constructor() {
     internal var mapView: MapView? = null
@@ -176,7 +177,7 @@ fun WashMap(
     val mapView = remember { MapView(context).also { controller.mapView = it } }
     val markerCollection = remember(mapView) { mapView.mapWindow.map.mapObjects.addCollection() }
     val pins = remember(context.resources) {
-        pin(context.resources, false) to pin(context.resources, true)
+        (0..2).map { variant -> pin(context.resources, variant) }
     }
     DisposableEffect(mapView, owner) {
         var started = false
@@ -272,8 +273,9 @@ fun WashMap(
             markerCollection.clear()
             markers.forEach { marker ->
                 val logo = marker.logoPath?.let { logos[it] }
-                val icon = if (logo == null) (if (marker.selected) pins.second else pins.first) else logoPins.getOrPut("${marker.logoPath}:${marker.selected}") {
-                    logoPin(context.resources, logo, marker.selected)
+                val sizeDp = when { marker.selected -> 40; marker.favorite -> 36; else -> 30 }
+                val icon = if (logo == null) pins[if (marker.selected) 2 else if (marker.favorite) 1 else 0] else logoPins.getOrPut("${marker.logoPath}:${marker.selected}:${marker.favorite}") {
+                    washLogoPin(logo, sizeDp, context.resources.displayMetrics.density, marker.selected)
                 }
                 markerCollection.addPlacemark(Point(marker.latitude, marker.longitude)).apply {
                     setIcon(ImageProvider.fromBitmap(icon))
@@ -296,35 +298,37 @@ private fun decodeLogo(path: String): Bitmap? {
     return android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
-private fun logoPin(resources: android.content.res.Resources, logo: Bitmap, selected: Boolean): Bitmap {
-    val density = resources.displayMetrics.density
-    val size = ((if (selected) 40 else 30) * density).toInt()
+/** Shared with the application form's "pin preview". Transparency is painted white before the crop. */
+fun washLogoPin(logo: Bitmap, sizeDp: Int, density: Float, selected: Boolean = false): Bitmap {
+    val size = (sizeDp * density).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val c = size / 2f
-    if (selected) { p.color = 0x552364e4; canvas.drawCircle(c, c, c, p) }
-    val outer = c - (if (selected) 2 else 1) * density
-    p.color = android.graphics.Color.WHITE; canvas.drawCircle(c, c, outer, p)
-    val inner = outer - 1.5f * density
+    if (selected) { paint.color = 0x552364e4; canvas.drawCircle(c, c, c, paint) }
+    val whiteRadius = c - (if (selected) 2f else 1f) * density
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(c, c, whiteRadius, paint)
+    val logoRadius = whiteRadius * 0.85f
     canvas.save()
-    canvas.clipPath(android.graphics.Path().apply { addCircle(c, c, inner, android.graphics.Path.Direction.CW) })
-    val scale = maxOf(inner * 2 / logo.width, inner * 2 / logo.height)
+    canvas.clipPath(android.graphics.Path().apply { addCircle(c, c, logoRadius, android.graphics.Path.Direction.CW) })
+    canvas.drawCircle(c, c, logoRadius, paint)
+    val scale = maxOf(logoRadius * 2 / logo.width, logoRadius * 2 / logo.height)
     val width = logo.width * scale
     val height = logo.height * scale
-    val left = c - width / 2
-    val top = c - height / 2
-    canvas.drawBitmap(logo, null, android.graphics.RectF(left, top, left + width, top + height), p)
+    canvas.drawBitmap(logo, null, android.graphics.RectF(c - width / 2, c - height / 2, c + width / 2, c + height / 2), paint)
     canvas.restore()
-    p.style = Paint.Style.STROKE
-    p.strokeWidth = 1.5f * density
-    p.color = 0xff2364e4.toInt()
-    canvas.drawCircle(c, c, inner - p.strokeWidth / 2, p)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.5f * density
+    paint.color = 0xff2364e4.toInt()
+    canvas.drawCircle(c, c, whiteRadius - paint.strokeWidth / 2, paint)
     return bitmap
 }
 
-private fun pin(resources: android.content.res.Resources, selected: Boolean): Bitmap {
+private fun pin(resources: android.content.res.Resources, variant: Int): Bitmap {
     val density = resources.displayMetrics.density
-    val size = ((if (selected) 40 else 30) * density).toInt()
+    val size = ((when (variant) { 2 -> 40; 1 -> 36; else -> 30 }) * density).toInt()
+    val selected = variant == 2
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap); val p = Paint(Paint.ANTI_ALIAS_FLAG)
     val c = size / 2f

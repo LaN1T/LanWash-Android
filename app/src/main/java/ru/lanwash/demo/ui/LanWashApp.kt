@@ -54,6 +54,7 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
     val loading by vm.loading.collectAsStateWithLifecycle()
     val bookingId by vm.bookingId.collectAsStateWithLifecycle()
     val submittedApplicationIds by vm.submittedApplicationIds.collectAsStateWithLifecycle()
+    val favoriteWashIds by vm.favoriteWashIds.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
         val observer = LifecycleEventObserver { _, event ->
@@ -89,7 +90,7 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
                         onBusiness = { business = true })
                 }
             }
-            else key(state.currentUserId) { SignedInApp(state, vm, error, loading, bookingId) }
+            else key(state.currentUserId) { SignedInApp(state, vm, error, loading, bookingId, favoriteWashIds) }
         }
     }
 }
@@ -118,7 +119,7 @@ private fun NavHostController.tab(route: String) {
 }
 
 @Composable
-private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, loading: Boolean, bookingId: String?) {
+private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, loading: Boolean, bookingId: String?, favoriteWashIds: Set<String>) {
     val user = state.currentUser ?: return
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -177,7 +178,8 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     }) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).background(MaterialTheme.colorScheme.background)) {
             NavHost(nav, startDestination = start) {
-                composable("map") { MapScreen(state, { nav.navigate("wash/$it") }, { id -> vm.resetBooking(); nav.navigate("booking/$id") }) }
+                composable("map") { MapScreen(state, favoriteWashIds, { nav.navigate("wash/$it") }, { id -> vm.resetBooking(); nav.navigate("booking/$id") },
+                    { id -> vm.action { toggleFavorite(id) } }) }
                 composable("wash/{washId}") { e ->
                     val id = e.arguments?.getString("washId").orEmpty()
                     WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") })

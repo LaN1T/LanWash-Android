@@ -12,7 +12,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,8 +38,10 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
         }
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
+            val logo = rememberWashLogo(wash.logoPath)
+            Box(Modifier.fillMaxWidth().height(140.dp).background(if (logo != null) Color.White else MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                if (logo != null) Image(logo.asImageBitmap(), wash.name, Modifier.size(110.dp), contentScale = ContentScale.Fit)
+                else Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
             }
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -93,4 +93,9 @@
     <string name="session_result_amount">Оплачено деньгами: %1$s</string>
     <string name="session_result_cashback">Начислено бонусов: %1$d</string>
     <string name="session_result_minutes">Время мойки: %1$d мин</string>
+    <string name="map_favorite">Избранное</string>
+    <string name="map_share">Поделиться</string>
+    <string name="map_route_yandex">Построить маршрут в Яндекс Картах</string>
+    <string name="map_open_yandex">Открыть в Яндекс Картах</string>
+    <string name="map_send_link">Отправить ссылку</string>
 </resources>

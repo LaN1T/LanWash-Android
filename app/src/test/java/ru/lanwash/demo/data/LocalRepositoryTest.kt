@@ -539,7 +539,7 @@ class LocalRepositoryTest {
     }
 
     @Test fun approvedWashApplicationCreatesOwnerAccountAndPublishedWash() = runBlocking {
-        val services = listOf(WashApplicationService("Комплекс", 900), WashApplicationService("Базовая", 500))
+        val services = listOf(WashApplicationService("Комплекс", 900, "Мойка кузова и салона"), WashApplicationService("Базовая", 500, extra = true))
         val application = repo.submitWashApplication("Пётр Сидоров", "+79998887766", "Мойка у дома", "Москва, Ленинский проспект, 10", 3, services, null, emptyList())
         assertEquals(ApplicationStatus.PENDING, application.status)
         assertTrue(application.id in repo.submittedApplicationIds.first())
@@ -558,7 +558,13 @@ class LocalRepositoryTest {
         assertEquals(Role.OWNER, owner.role)
         assertEquals(owner.id, owner.ownerId)
         assertEquals("+79998887766", owner.phone)
-        assertEquals(setOf("${wash.id}-s0", "${wash.id}-s1"), snapshot.services.filter { it.washId == wash.id }.map { it.id }.toSet())
+        val washServices = snapshot.services.filter { it.washId == wash.id }
+        assertEquals(setOf("${wash.id}-s0", "${wash.id}-s1"), washServices.map { it.id }.toSet())
+        assertEquals("Мойка кузова и салона", washServices.single { it.id == "${wash.id}-s0" }.description)
+        assertEquals(40, washServices.single { it.id == "${wash.id}-s0" }.durationMinutes)
+        assertFalse(washServices.single { it.id == "${wash.id}-s0" }.extra)
+        assertTrue(washServices.single { it.id == "${wash.id}-s1" }.extra)
+        assertEquals(15, washServices.single { it.id == "${wash.id}-s1" }.durationMinutes)
         assertTrue(runCatching { repo.decideWashApplication(application.id, true, latitude = 55.7, longitude = 37.6) }.isFailure)
         assertTrue(runCatching {
             repo.submitWashApplication("Повтор", "+79998887766", "Другая мойка", "Москва, улица Новая, 5", 2, services, null, emptyList())
@@ -596,5 +602,23 @@ class LocalRepositoryTest {
             repo.decideWashApplication(repo.submitWashApplication("Пётр", "+79991110022", "Мойка", "Москва, Садовая, 1", 2, services, null, emptyList()).id,
                 true, latitude = 55.7, longitude = 37.6)
         }.isFailure)
+    }
+
+    @Test fun favoriteTogglesAndPersistsAcrossRestart() = runBlocking {
+        assertTrue(repo.favoriteWashIds.first().isEmpty())
+        repo.toggleFavorite("arbat")
+        repo.toggleFavorite("petrovka")
+        assertEquals(setOf("arbat", "petrovka"), repo.favoriteWashIds.first())
+        repo.toggleFavorite("arbat")
+        assertEquals(setOf("petrovka"), repo.favoriteWashIds.first())
+        val restored = createRepository(DemoStorage(database))
+        withTimeout(30_000) { restored.snapshot.first { it.ready } }
+        assertEquals(setOf("petrovka"), restored.favoriteWashIds.first())
+    }
+
+    @Test fun legacyWashApplicationServiceJsonKeepsDefaults() {
+        val decoded = Json.decodeFromString<WashApplicationService>("""{"name":"Базовая","price":500}""")
+        assertEquals("", decoded.description)
+        assertFalse(decoded.extra)
     }
 }
