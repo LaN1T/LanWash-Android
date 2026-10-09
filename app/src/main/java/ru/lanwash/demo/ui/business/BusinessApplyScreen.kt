@@ -74,7 +74,7 @@ fun BusinessApplyScreen(
     myIds: Set<String>,
     loading: Boolean,
     error: String?,
-    onSubmit: (String, String, String, String, Int, List<WashApplicationService>, String?, List<String>, () -> Unit) -> Unit,
+    onSubmit: (String, String, String, String, Int, List<WashApplicationService>, String?, List<String>, String, String?, () -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
     val mine = snapshot.washApplications.filter { it.id in myIds }.sortedByDescending { it.createdAt }
@@ -94,6 +94,10 @@ fun BusinessApplyScreen(
                         ApplicationStatus.REJECTED -> MaterialTheme.colorScheme.error
                     })
                     Text(application.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (application.status == ApplicationStatus.APPROVED && application.temporaryPassword.isNotBlank()) {
+                        Text(stringResource(R.string.business_apply_approved_hint, application.phone, application.temporaryPassword),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.extendedColors.success)
+                    }
                     if (application.rejectionReason.isNotBlank()) {
                         Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -102,8 +106,8 @@ fun BusinessApplyScreen(
             }
         }
         else BusinessApplyForm(loading, error,
-            onSubmit = { name, phone, washName, address, posts, services, logo, photos ->
-                onSubmit(name, phone, washName, address, posts, services, logo, photos) { form = false }
+            onSubmit = { name, phone, washName, address, posts, services, logo, photos, description, cover ->
+                onSubmit(name, phone, washName, address, posts, services, logo, photos, description, cover) { form = false }
             },
             onList = if (mine.isNotEmpty()) ({ form = false }) else null)
     }
@@ -113,7 +117,7 @@ fun BusinessApplyScreen(
 private fun BusinessApplyForm(
     loading: Boolean,
     error: String?,
-    onSubmit: (String, String, String, String, Int, List<WashApplicationService>, String?, List<String>) -> Unit,
+    onSubmit: (String, String, String, String, Int, List<WashApplicationService>, String?, List<String>, String, String?) -> Unit,
     onList: (() -> Unit)?,
 ) {
     val context = LocalContext.current
@@ -126,12 +130,17 @@ private fun BusinessApplyForm(
     val services = remember { mutableStateListOf(ServiceInput()) }
     var logoPath by remember { mutableStateOf<String?>(null) }
     var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
+    var description by rememberSaveable { mutableStateOf("") }
+    var coverPath by remember { mutableStateOf<String?>(null) }
     val photoPaths = remember { mutableStateListOf<String>() }
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) cropSource = uri
     }
     val photosPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         scope.launch { uris.forEach { uri -> runCatching { photoPaths += copyToStorage(context, uri) } } }
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { runCatching { coverPath = copyToStorage(context, uri) } }
     }
     val servicesValid = services.any { it.name.trim().isNotEmpty() && it.price.toIntOrNull()?.let { price -> price > 0 } == true }
     val valid = name.trim().length >= 2 && phone.length == 10 && washName.trim().length >= 2 &&
@@ -151,6 +160,21 @@ private fun BusinessApplyForm(
             label = { Text(stringResource(R.string.business_wash_address)) }, shape = RoundedCornerShape(14.dp))
         OutlinedTextField(posts, { posts = it.filter(Char::isDigit).take(2) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
             label = { Text(stringResource(R.string.business_wash_post_count)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
+        OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(), enabled = !loading, minLines = 2, maxLines = 5,
+            label = { Text(stringResource(R.string.business_apply_description)) }, shape = RoundedCornerShape(14.dp))
+        LwSectionTitle(stringResource(R.string.business_apply_cover))
+        if (coverPath != null) {
+            ApplicationPhoto(coverPath!!, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton({ coverPicker.launch("image/*") }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Outlined.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (coverPath == null) R.string.business_apply_cover_add else R.string.business_apply_cover_change))
+            }
+            if (coverPath != null) TextButton(onClick = { coverPath = null }, enabled = !loading) {
+                Text(stringResource(R.string.business_apply_photo_remove))
+            }
+        }
         LwSectionTitle(stringResource(R.string.business_apply_services))
         services.forEachIndexed { index, service ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,7 +238,7 @@ private fun BusinessApplyForm(
                     val price = service.price.toIntOrNull()
                     if (service.name.trim().isNotEmpty() && price != null && price > 0)
                         WashApplicationService(service.name.trim(), price, service.description.trim(), service.extra) else null
-                }, logoPath, photoPaths.toList())
+                }, logoPath, photoPaths.toList(), description.trim(), coverPath)
         }, Modifier.fillMaxWidth(), enabled = valid && !loading)
         if (onList != null) TextButton(onList, Modifier.fillMaxWidth()) { Text(stringResource(R.string.business_apply_my_list)) }
         Spacer(Modifier.height(16.dp))

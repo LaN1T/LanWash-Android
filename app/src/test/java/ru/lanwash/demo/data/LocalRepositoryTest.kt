@@ -569,9 +569,84 @@ class LocalRepositoryTest {
         assertTrue(runCatching {
             repo.submitWashApplication("Повтор", "+79998887766", "Другая мойка", "Москва, улица Новая, 5", 2, services, null, emptyList())
         }.isSuccess)
+        val temporary = data().washApplications.single { it.id == application.id }.temporaryPassword
+        assertTrue(temporary.isNotBlank())
+        assertNotEquals(DemoData.DEMO_PASSWORD, temporary)
         repo.signOut()
-        repo.signIn("89998887766", DemoData.DEMO_PASSWORD)
+        assertTrue(runCatching { repo.signIn("89998887766", DemoData.DEMO_PASSWORD) }.isFailure)
+        assertEquals(listOf(owner.id), repo.signIn("89998887766", temporary).map { it.id })
         assertEquals(owner.id, data().currentUserId)
+    }
+
+    @Test fun approveWithExistingClientOnSamePhoneCreatesSecondAccountAndRolePicker() = runBlocking {
+        repo.register("Клиент Пётр", "+79996665544", "ClientPass2026!")
+        val clientId = data().currentUserId!!
+        val application = repo.submitWashApplication("Пётр", "+79996665544", "Мойка Петра", "Москва, Мира проспект, 3", 2,
+            listOf(WashApplicationService("Базовая", 500)), null, emptyList())
+        repo.signInDemo(Role.ADMIN)
+        repo.decideWashApplication(application.id, true, latitude = 55.71, longitude = 37.61)
+        val snapshot = data()
+        val owner = snapshot.users.single { it.role == Role.OWNER && it.phone == "+79996665544" }
+        val temporary = snapshot.washApplications.single { it.id == application.id }.temporaryPassword
+        repo.signOut()
+        assertEquals(listOf(clientId), repo.signIn("+79996665544", "ClientPass2026!").map { it.id })
+        repo.signOut()
+        assertEquals(listOf(owner.id), repo.signIn("+79996665544", temporary).map { it.id })
+        repo.signOut()
+        repo.changePasswordBlocking(temporary)
+        val candidates = repo.signIn("+79996665544", "ClientPass2026!")
+        assertEquals(setOf(clientId, owner.id), candidates.map { it.id }.toSet())
+        assertNull(data().currentUserId)
+        repo.signInAs(owner.id)
+        assertEquals(owner.id, data().currentUserId)
+        repo.signOut()
+        repo.signInAs(clientId)
+        assertEquals(clientId, data().currentUserId)
+    }
+
+    private suspend fun LocalLanWashRepository.changePasswordBlocking(ownerPassword: String) {
+        signIn("+79996665544", ownerPassword)
+        changePassword(ownerPassword, "ClientPass2026!")
+        signOut()
+    }
+
+    @Test fun secondOwnerApplicationOnSamePhoneIsRejected() = runBlocking {
+        val services = listOf(WashApplicationService("Базовая", 500))
+        val first = repo.submitWashApplication("Пётр", "+79995554433", "Первая мойка", "Москва, Садовая, 2", 2, services, null, emptyList())
+        repo.signInDemo(Role.ADMIN)
+        repo.decideWashApplication(first.id, true, latitude = 55.7, longitude = 37.6)
+        val second = repo.submitWashApplication("Пётр", "+79995554433", "Вторая мойка", "Москва, Садовая, 4", 2, services, null, emptyList())
+        assertTrue(runCatching { repo.decideWashApplication(second.id, true, latitude = 55.7, longitude = 37.6) }.isFailure)
+    }
+
+    @Test fun washProfileAndServiceInfoUpdateWithOwnerChecks() = runBlocking {
+        repo.signInDemo(Role.OWNER)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val photo = File.createTempFile("wash", ".png", context.filesDir)
+        try {
+            photo.writeBytes(byteArrayOf(1, 2, 3))
+            repo.updateWashProfile("arbat", "Мойка у Никитского бульвара", photo.absolutePath, photo.absolutePath)
+            val updated = data().washes.single { it.id == "arbat" }
+            assertEquals("Мойка у Никитского бульвара", updated.description)
+            assertEquals(photo.absolutePath, updated.coverPath)
+            assertEquals(photo.absolutePath, updated.logoPath)
+            repo.updateWashProfile("arbat", "Новое описание", null, null)
+            val reupdated = data().washes.single { it.id == "arbat" }
+            assertEquals("Новое описание", reupdated.description)
+            assertEquals(photo.absolutePath, reupdated.coverPath)
+            repo.removeWashCover("arbat")
+            assertNull(data().washes.single { it.id == "arbat" }.coverPath)
+            repo.updateServiceInfo("arbat-basic", "Базовая мойка+", "Кузов, коврики и стёкла")
+            val service = data().services.single { it.id == "arbat-basic" }
+            assertEquals("Базовая мойка+", service.name)
+            assertEquals("Кузов, коврики и стёкла", service.description)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Б", "") }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "я".repeat(501), null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("petrovka", "Чужая мойка", null, null) }.isFailure)
+            repo.signInDemo(Role.CLIENT)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "X", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "") }.isFailure)
+        } finally { photo.delete() }
     }
 
     @Test fun rejectedWashApplicationKeepsReasonAndCreatesNothing() = runBlocking {

@@ -2,7 +2,10 @@
 
 package ru.lanwash.demo.ui.business
 
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,9 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +34,7 @@ import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.components.*
 import ru.lanwash.demo.ui.theme.extendedColors
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -49,6 +54,9 @@ fun OwnerScreen(
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
     onCreateWash: (String, String, Int, String, () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onUpdateWashProfile: (String, String, String?, String?, () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onRemoveWashCover: (String) -> Unit = {},
+    onUpdateServiceInfo: (String, String, String, () -> Unit) -> Unit = { _, _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
 ) {
@@ -68,7 +76,8 @@ fun OwnerScreen(
             subtitle = if (section == OwnerSection.OVERVIEW) stringResource(R.string.business_owner_network) else null)
         when (section) {
             OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
-            OwnerSection.WASHES -> OwnerWashes(snapshot, washes, loading, error, onServiceUpdate, onCreateWash)
+            OwnerSection.WASHES -> OwnerWashes(snapshot, washes, loading, error, onServiceUpdate, onCreateWash,
+                onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
             OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), loading) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
             OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onAddEmployee, onEmployeeActive)
             OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes)
@@ -80,51 +89,71 @@ fun OwnerScreen(
 @Composable
 private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit) {
     val now = rememberAppNow()
+    val weekCutoff = now - 7 * BonusEngine.DAY_MILLIS
     val cutoff = now - 30 * BonusEngine.DAY_MILLIS
     val washIds = washes.map { it.id }.toSet()
-    val payments = snapshot.operations.filter { it.ownerId == ownerId && it.type == OperationType.PAYMENT && it.createdAt >= cutoff }
-    val revenue = payments.sumOf { it.amount }
     val completed = snapshot.completedVisits().filter { it.ownerId == ownerId && it.completedAt in cutoff..now }
-    val visits = completed.size
+    val weekVisits = completed.filter { it.completedAt >= weekCutoff }
+    val weekRevenue = snapshot.operations.filter { it.ownerId == ownerId && it.type == OperationType.PAYMENT && it.createdAt >= weekCutoff }.sumOf { it.amount }
     val clientIds = completed.map { it.userId }.toSet()
     val pendingBookings = snapshot.appointments.count { it.washId in washIds && it.isReservationActive(now) }
+    val completedBookings = snapshot.appointments.filter { it.status == AppointmentStatus.COMPLETED && it.washId in washIds }
+    val topServices = completedBookings.flatMap { booking -> booking.serviceQuotes.ifEmpty { booking.serviceIds.map { BookedService(it, it, 0) } } }
+        .groupingBy { it.name }.eachCount().entries.sortedByDescending { it.value }.take(3)
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard(Icons.Outlined.Payments, money(weekRevenue), stringResource(R.string.business_revenue_7d), Modifier.weight(1f))
+                MetricCard(Icons.Outlined.LocalCarWash, weekVisits.size.toString(), stringResource(R.string.business_visits_7d), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard(Icons.Outlined.ReceiptLong, money(if (weekVisits.isNotEmpty()) weekRevenue / weekVisits.size else 0), stringResource(R.string.business_average_check), Modifier.weight(1f))
+                MetricCard(Icons.Outlined.EventAvailable, stringResource(R.string.business_posts_count, washes.sumOf { snapshot.freePosts(it, now) }, washes.sumOf { it.posts }),
+                    stringResource(R.string.business_free_posts), Modifier.weight(1f))
+            }
+        }
+        item {
+            LwPanel(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.business_week_chart), style = MaterialTheme.typography.titleMedium)
+                val today = LocalDate.now(WashTime.zone)
+                val dates = (6 downTo 0).map { today.minusDays(it.toLong()) }
+                val times = completed.map { it.completedAt }
+                val counts = dates.map { date -> times.count { localDate(it) == date } }
+                WeekChart(counts, dates.map { it.format(DateTimeFormatter.ofPattern("EE", russian)) })
+            }
+        }
+        if (topServices.isNotEmpty()) item {
+            LwPanel(Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.business_top_services), style = MaterialTheme.typography.titleMedium)
+                val total = topServices.sumOf { it.value }.coerceAtLeast(1)
+                val max = topServices.maxOf { it.value }.coerceAtLeast(1)
+                topServices.forEach { (name, count) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(stringResource(R.string.business_top_service_value, count, count * 100 / total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))) {
+                            Box(Modifier.fillMaxWidth(count.toFloat() / max).fillMaxHeight().background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)))
+                        }
+                    }
+                }
+            }
+        }
         item {
             LwPanel(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.business_revenue), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LwBadge(stringResource(R.string.business_last_30_days))
                 }
-                Text(money(revenue), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.business_revenue_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(money(snapshot.operations.filter { it.ownerId == ownerId && it.type == OperationType.PAYMENT && it.createdAt >= cutoff }.sumOf { it.amount }),
+                    style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Metric(visits.toString(), stringResource(R.string.business_visits), Modifier.weight(1f))
                     Metric(clientIds.size.toString(), stringResource(R.string.business_clients), Modifier.weight(1f))
-                    Metric(money(if (visits > 0) revenue / visits else 0), stringResource(R.string.business_average_check), Modifier.weight(1f))
-                }
-            }
-        }
-        item {
-            LwPanel(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.business_visit_chart), style = MaterialTheme.typography.titleMedium)
-                val today = LocalDate.now(WashTime.zone)
-                val dates = (29 downTo 0).map { today.minusDays(it.toLong()) }
-                val times = completed.map { it.completedAt }
-                val counts = dates.map { date -> times.count { localDate(it) == date } }
-                VisitChart(counts)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(dates.first().format(DateTimeFormatter.ofPattern("d MMM", russian)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.business_today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        item { LwSectionTitle(stringResource(R.string.business_network_now)) }
-        item {
-            LwPanel(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Metric(washes.size.toString(), stringResource(R.string.business_washes), Modifier.weight(1f))
-                    Metric(stringResource(R.string.business_posts_count, washes.sumOf { snapshot.freePosts(it, now) }, washes.sumOf { it.posts }), stringResource(R.string.business_free_posts), Modifier.weight(1f))
                     Metric(pendingBookings.toString(), stringResource(R.string.business_expected_bookings), Modifier.weight(1f))
                 }
             }
@@ -137,26 +166,58 @@ private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<W
 }
 
 @Composable
-private fun VisitChart(counts: List<Int>) {
+private fun MetricCard(icon: androidx.compose.ui.graphics.vector.ImageVector, value: String, label: String, modifier: Modifier = Modifier) {
+    LwPanel(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun WeekChart(counts: List<Int>, labels: List<String>) {
     val blue = MaterialTheme.colorScheme.primary
-    val baseline = MaterialTheme.colorScheme.outlineVariant
+    val empty = MaterialTheme.colorScheme.outlineVariant
+    val max = (counts.maxOrNull() ?: 0).coerceAtLeast(1)
     val description = stringResource(R.string.business_chart_accessibility, counts.sum(), counts.maxOrNull() ?: 0)
-    Canvas(Modifier.fillMaxWidth().height(112.dp).semantics { contentDescription = description }) {
-        val max = (counts.maxOrNull() ?: 0).coerceAtLeast(1)
-        val column = size.width / counts.size.coerceAtLeast(1)
-        val bottom = size.height - 1.dp.toPx()
-        drawLine(baseline, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())
-        counts.forEachIndexed { index, count ->
-            val height = if (count == 0) 2.dp.toPx() else (count.toFloat() / max) * (size.height - 8.dp.toPx())
-            drawRoundRect(if (count == 0) baseline else blue, Offset(index * column + column * .18f, bottom - height), Size(column * .64f, height), CornerRadius(2.dp.toPx()))
+    Column(Modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().height(128.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            counts.forEach { count ->
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (count > 0) count.toString() else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().fillMaxHeight(if (count == 0) 0.03f else (count.toFloat() / max).coerceAtLeast(0.06f))
+                            .background(if (count == 0) empty else blue, RoundedCornerShape(6.dp)))
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEach { label ->
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+            }
         }
     }
 }
 
 @Composable
-private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Boolean, error: String?, onUpdate: (String, Int, Boolean, () -> Unit) -> Unit, onCreateWash: (String, String, Int, String, () -> Unit) -> Unit) {
+private fun OwnerWashes(
+    snapshot: AppSnapshot,
+    washes: List<Wash>,
+    loading: Boolean,
+    error: String?,
+    onUpdate: (String, Int, Boolean, () -> Unit) -> Unit,
+    onCreateWash: (String, String, Int, String, () -> Unit) -> Unit,
+    onUpdateWashProfile: (String, String, String?, String?, () -> Unit) -> Unit,
+    onRemoveWashCover: (String) -> Unit,
+    onUpdateServiceInfo: (String, String, String, () -> Unit) -> Unit,
+) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Service?>(null) }
+    var editingProfile by remember { mutableStateOf<Wash?>(null) }
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { LwPrimaryButton(stringResource(R.string.business_add_wash), { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Add) }
         item { Text(stringResource(R.string.business_washes_description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -175,6 +236,10 @@ private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Bool
                     if (application.status == ApplicationStatus.PENDING) LwBadge(stringResource(R.string.business_application_pending), MaterialTheme.extendedColors.warning)
                     else if (application.status == ApplicationStatus.REJECTED) Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+                OutlinedButton(onClick = { editingProfile = wash }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                    Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.business_edit_profile))
+                }
                 HorizontalDivider()
                 snapshot.services.filter { it.washId == wash.id }.forEach { service ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -191,6 +256,22 @@ private fun OwnerWashes(snapshot: AppSnapshot, washes: List<Wash>, loading: Bool
     }
     if (adding) AddWashDialog(loading, error, { adding = false }) { name, address, posts, taxId ->
         onCreateWash(name, address, posts, taxId) { adding = false }
+    }
+    editingProfile?.let { wash ->
+        EditWashProfileDialog(wash, snapshot.services.filter { it.washId == wash.id }, loading, error,
+            onDismiss = { editingProfile = null },
+            onSave = { description, coverPath, coverRemoved, logoPath, serviceEdits ->
+                onUpdateWashProfile(wash.id, description, coverPath, logoPath) {
+                    if (coverRemoved) onRemoveWashCover(wash.id)
+                    val changed = serviceEdits.entries.toList()
+                    fun next(index: Int) {
+                        if (index >= changed.size) { editingProfile = null; return }
+                        val (id, edit) = changed[index]
+                        onUpdateServiceInfo(id, edit.first, edit.second) { next(index + 1) }
+                    }
+                    next(0)
+                }
+            })
     }
     editing?.let { service ->
         var price by rememberSaveable(service.id) { mutableStateOf(service.price.toString()) }
@@ -402,5 +483,101 @@ private fun OwnerJournal(snapshot: AppSnapshot, ownerId: String, onExport: () ->
                 Text(stringResource(R.string.business_audit_channel, operation.paymentChannel.title), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun EditWashProfileDialog(
+    wash: Wash,
+    services: List<Service>,
+    loading: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, String?, Boolean, String?, Map<String, Pair<String, String>>) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var description by rememberSaveable(wash.id) { mutableStateOf(wash.description) }
+    var logoPath by remember(wash.id) { mutableStateOf(wash.logoPath) }
+    var coverPath by remember(wash.id) { mutableStateOf(wash.coverPath) }
+    var coverRemoved by rememberSaveable(wash.id) { mutableStateOf(false) }
+    var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
+    val serviceEdits = remember(wash.id) { services.associate { it.id to mutableStateOf(it.name to it.description) } }
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) cropSource = uri
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching { coverPath = copyImageToAppStorage(context, "wash_covers", uri); coverRemoved = false }
+        }
+    }
+    val logoChanged = logoPath != wash.logoPath
+    val coverChanged = coverPath != wash.coverPath && !coverRemoved
+    val coverWasRemoved = coverRemoved && wash.coverPath != null
+    val changedServices = serviceEdits.filter { (id, edit) ->
+        val service = services.first { it.id == id }
+        edit.value.first.trim() != service.name || edit.value.second.trim() != service.description
+    }
+    val servicesValid = serviceEdits.all { (_, edit) -> edit.value.first.trim().length in 2..60 && edit.value.second.trim().length <= 200 }
+    val changed = description.trim() != wash.description || logoChanged || coverChanged || coverWasRemoved || changedServices.isNotEmpty()
+    AlertDialog(onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text(stringResource(R.string.business_edit_profile)) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!error.isNullOrBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+                item {
+                    OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(), enabled = !loading,
+                        label = { Text(stringResource(R.string.business_apply_description)) }, minLines = 2, maxLines = 5)
+                }
+                item {
+                    Text(stringResource(R.string.business_apply_logo), style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val logo = rememberWashLogo(logoPath)
+                        Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(12.dp)) {
+                            if (logo != null) Image(logo.asImageBitmap(), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                            else Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.WaterDrop, null, tint = MaterialTheme.colorScheme.primary) }
+                        }
+                        OutlinedButton({ logoPicker.launch("image/*") }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
+                            Text(stringResource(if (logoPath == null) R.string.business_apply_logo_add else R.string.business_apply_logo_change))
+                        }
+                    }
+                }
+                item {
+                    Text(stringResource(R.string.business_apply_cover), style = MaterialTheme.typography.labelLarge)
+                    val cover = rememberWashLogo(coverPath)
+                    if (cover != null && !coverRemoved) Image(cover.asImageBitmap(), null,
+                        Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton({ coverPicker.launch("image/*") }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
+                            Text(stringResource(if (coverPath == null || coverRemoved) R.string.business_apply_cover_add else R.string.business_apply_cover_change))
+                        }
+                        if (coverPath != null && !coverRemoved) TextButton(onClick = { coverRemoved = true }, enabled = !loading) {
+                            Text(stringResource(R.string.business_apply_photo_remove), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                item { Text(stringResource(R.string.business_apply_services), style = MaterialTheme.typography.labelLarge) }
+                services.forEach { service ->
+                    item {
+                        val edit = serviceEdits.getValue(service.id)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(edit.value.first, { edit.value = it.take(60) to edit.value.second }, Modifier.fillMaxWidth(),
+                                enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.business_apply_service_name)) })
+                            OutlinedTextField(edit.value.second, { edit.value = edit.value.first to it.take(200) }, Modifier.fillMaxWidth(),
+                                enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.business_apply_service_description)) })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(description.trim(), if (coverChanged) coverPath else null, coverWasRemoved, if (logoChanged) logoPath else null,
+                    changedServices.mapValues { it.value.value.first.trim() to it.value.value.second.trim() })
+            }, enabled = !loading && changed && servicesValid) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
+    cropSource?.let { uri ->
+        LogoCropDialog(uri, onDismiss = { cropSource = null }, onDone = { path -> logoPath = path; cropSource = null })
     }
 }

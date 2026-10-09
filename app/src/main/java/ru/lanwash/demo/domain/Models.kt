@@ -40,6 +40,8 @@ data class Wash(
     val published: Boolean = true,
     val open: Boolean = true,
     val logoPath: String? = null,
+    val description: String = "",
+    val coverPath: String? = null,
 )
 
 @Serializable
@@ -184,6 +186,9 @@ data class WashApplication(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val washId: String? = null,
+    val temporaryPassword: String = "",
+    val description: String = "",
+    val coverPath: String? = null,
 )
 
 @Serializable

@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.Flow
 interface LanWashRepository {
     val snapshot: Flow<AppSnapshot>
     suspend fun signInDemo(role: Role)
-    suspend fun signIn(phone: String, password: String)
+    /** Returns the signed-in account, or all matching candidates without signing in when several share the phone. */
+    suspend fun signIn(phone: String, password: String): List<User>
+    suspend fun signInAs(userId: String)
     suspend fun register(name: String, phone: String, password: String)
     suspend fun signOut()
     suspend fun setTheme(mode: ThemeMode)
@@ -21,8 +23,12 @@ interface LanWashRepository {
     suspend fun createWash(name: String, address: String, posts: Int, taxId: String = "7700000009"): Wash
     val submittedApplicationIds: Flow<Set<String>>
     suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
-        services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>): WashApplication
+        services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>,
+        description: String = "", coverPath: String? = null): WashApplication
     suspend fun decideWashApplication(id: String, approve: Boolean, reason: String = "", latitude: Double? = null, longitude: Double? = null)
+    suspend fun updateWashProfile(washId: String, description: String, coverPath: String?, logoPath: String?)
+    suspend fun removeWashCover(washId: String)
+    suspend fun updateServiceInfo(id: String, name: String, description: String)
     val favoriteWashIds: Flow<Set<String>>
     suspend fun toggleFavorite(washId: String)
     suspend fun updateService(id: String, price: Int, enabled: Boolean)

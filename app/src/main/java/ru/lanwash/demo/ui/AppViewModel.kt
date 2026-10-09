@@ -23,6 +23,17 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
     val bookingId = _bookingId.asStateFlow()
     val submittedApplicationIds = repository.submittedApplicationIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     val favoriteWashIds = repository.favoriteWashIds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    private val _pendingAccounts = MutableStateFlow<List<User>>(emptyList())
+    val pendingAccounts = _pendingAccounts.asStateFlow()
+    fun signIn(phone: String, password: String) = action {
+        val accounts = repository.signIn(phone, password)
+        if (accounts.size > 1) _pendingAccounts.value = accounts
+    }
+    fun signInAs(userId: String) = action {
+        repository.signInAs(userId)
+        _pendingAccounts.value = emptyList()
+    }
+    fun dismissAccountPicker() { _pendingAccounts.value = emptyList() }
     init {
         viewModelScope.launch {
             repository.snapshot.filter { it.ready && it.loadError == null }

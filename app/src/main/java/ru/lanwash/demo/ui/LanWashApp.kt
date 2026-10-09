@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.*
@@ -80,15 +81,31 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
             }
             else if (state.currentUser == null) {
                 var business by rememberSaveable { mutableStateOf(false) }
+                val pendingAccounts by vm.pendingAccounts.collectAsStateWithLifecycle()
                 Box(Modifier.safeDrawingPadding()) {
                     if (business) BusinessApplyScreen(state, submittedApplicationIds, loading, error,
-                        onSubmit = { contactName, phone, washName, address, posts, services, logoPath, photoPaths, success ->
-                            vm.action(onSuccess = success) { submitWashApplication(contactName, phone, washName, address, posts, services, logoPath, photoPaths) }
+                        onSubmit = { contactName, phone, washName, address, posts, services, logoPath, photoPaths, description, coverPath, success ->
+                            vm.action(onSuccess = success) { submitWashApplication(contactName, phone, washName, address, posts, services, logoPath, photoPaths, description, coverPath) }
                         }, onBack = { business = false })
-                    else AuthScreen(error, loading, { phone, password -> vm.action { signIn(phone, password) } },
+                    else AuthScreen(error, loading, { phone, password -> vm.signIn(phone, password) },
                         { name, phone, password -> vm.action { register(name, phone, password) } }, { role -> vm.action { signInDemo(role) } },
                         onBusiness = { business = true })
                 }
+                if (pendingAccounts.isNotEmpty()) AlertDialog(onDismissRequest = { vm.dismissAccountPicker() },
+                    title = { Text(stringResource(R.string.auth_pick_account)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pendingAccounts.forEach { account ->
+                                OutlinedCard(onClick = { vm.signInAs(account.id) }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
+                                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(account.role.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(account.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { vm.dismissAccountPicker() }) { Text(stringResource(R.string.cancel)) } })
             }
             else key(state.currentUserId) { SignedInApp(state, vm, error, loading, bookingId, favoriteWashIds) }
         }
@@ -168,6 +185,9 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
             onCreateWash = { name, address, posts, taxId, success -> vm.action(onSuccess = success) { createWash(name, address, posts, taxId) } },
+            onUpdateWashProfile = { washId, description, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, coverPath, logoPath) } },
+            onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
+            onUpdateServiceInfo = { id, name, description, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description) } },
             onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, loading = loading, error = error)
     }
     Scaffold(Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {

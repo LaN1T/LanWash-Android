@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -39,9 +41,13 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
     }) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val logo = rememberWashLogo(wash.logoPath)
-            Box(Modifier.fillMaxWidth().height(140.dp).background(if (logo != null) Color.White else MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                if (logo != null) Image(logo.asImageBitmap(), wash.name, Modifier.size(110.dp), contentScale = ContentScale.Fit)
-                else Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
+            val cover = rememberWashLogo(wash.coverPath)
+            Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                if (cover != null) Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (logo != null) Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+                    Image(logo.asImageBitmap(), wash.name, Modifier.size(if (cover != null) 72.dp else 110.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                }
+                else if (cover == null) Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
             }
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -49,6 +55,7 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
                     LwBadge(if (wash.open) wash.hours else stringResource(R.string.wash_closed), if (wash.open) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.error)
                 }
                 Text("${wash.address}\n${wash.hours}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (wash.description.isNotBlank()) Text(wash.description, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LwBadge("★ ${wash.rating} · ${wash.reviewCount}")
                     LwBadge(distanceLabel(washDistanceKm(wash)))

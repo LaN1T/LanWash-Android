@@ -106,18 +106,30 @@ class LocalLanWashRepository @Inject constructor(
         settings.setUser(id)
     }
 
-    override suspend fun signIn(phone: String, password: String) {
+    override suspend fun signIn(phone: String, password: String): List<User> {
         initialized.await()
-        val id = withContext(Dispatchers.Default) {
+        val matches = withContext(Dispatchers.Default) {
             mutex.withLock {
-                val user = state.value.users.find { it.phone == normalizePhone(phone) }
-                val credential = credentials.find { it.userId == user?.id }
-                require(user != null && credential != null && PasswordHasher.matches(password, credential)) { "Неверный телефон или пароль" }
-                checkEmployeeActive(state.value, user)
-                user.id
+                val normalized = normalizePhone(phone)
+                state.value.users.filter { it.phone == normalized }.filter { user ->
+                    credentials.find { it.userId == user.id }?.let { PasswordHasher.matches(password, it) } == true
+                }
             }
         }
-        settings.setUser(id)
+        require(matches.isNotEmpty()) { "Неверный телефон или пароль" }
+        val single = matches.singleOrNull() ?: return matches
+        mutex.withLock { checkEmployeeActive(state.value, single) }
+        settings.setUser(single.id)
+        return matches
+    }
+
+    override suspend fun signInAs(userId: String) {
+        initialized.await()
+        mutex.withLock {
+            val user = state.value.users.find { it.id == userId } ?: error("Неверный телефон или пароль")
+            checkEmployeeActive(state.value, user)
+        }
+        settings.setUser(userId)
     }
 
     override suspend fun register(name: String, phone: String, password: String) {
@@ -126,7 +138,7 @@ class LocalLanWashRepository @Inject constructor(
         require(isValidPassword(password)) { "Используйте от 8 символов, буквы разного регистра и цифры" }
         val user = transaction { data, _, secrets ->
             val normalizedPhone = normalizePhone(phone)
-            require(data.users.none { it.phone == normalizedPhone }) { "Этот телефон уже зарегистрирован" }
+            require(data.users.none { it.phone == normalizedPhone && it.role == Role.CLIENT }) { "Этот телефон уже зарегистрирован" }
             val created = User(newId("user"), name.trim(), normalizedPhone, Role.CLIENT)
             Triple(data.copy(users = data.users + created), secrets + PasswordHasher.create(created.id, password), created)
         }
@@ -282,13 +294,14 @@ class LocalLanWashRepository @Inject constructor(
     override suspend fun toggleFavorite(washId: String) = settings.toggleFavorite(washId)
 
     override suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
-        services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>): WashApplication {
+        services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>, description: String, coverPath: String?): WashApplication {
         require(contactName.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
         require(isValidPhone(phone)) { "Введите российский номер телефона" }
         require(washName.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
         require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
         require(posts in 1..20) { "Укажите от 1 до 20 постов" }
         require(services.isNotEmpty()) { "Добавьте хотя бы одну услугу" }
+        require(description.trim().length <= 500) { "Описание должно содержать до 500 символов" }
         services.forEach { service ->
             require(service.name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
             require(service.price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
@@ -296,7 +309,7 @@ class LocalLanWashRepository @Inject constructor(
         val application = transaction { data, _, secrets ->
             val created = WashApplication(newId("wash-application"), contactName.trim(), normalizePhone(phone), washName.trim(),
                 address.trim(), posts, services.map { WashApplicationService(it.name.trim(), it.price, it.description.trim(), it.extra) },
-                logoPath = logoPath, photoPaths = photoPaths, createdAt = clock.now())
+                logoPath = logoPath, photoPaths = photoPaths, createdAt = clock.now(), description = description.trim(), coverPath = coverPath)
             Triple(data.copy(washApplications = data.washApplications + created), secrets, created)
         }
         settings.addSubmittedApplication(application.id)
@@ -315,22 +328,25 @@ class LocalLanWashRepository @Inject constructor(
                     if (it.id == id) it.copy(status = ApplicationStatus.REJECTED, rejectionReason = reason.trim()) else it }), secrets, Unit)
             }
             require(latitude != null && longitude != null) { "Поставьте точку мойки на карте" }
-            require(data.users.none { it.phone == application.phone }) { "Пользователь с этим телефоном уже зарегистрирован" }
+            require(data.users.none { it.phone == application.phone && it.role == Role.OWNER }) { "Владелец с этим телефоном уже зарегистрирован" }
             val ownerId = newId("owner")
             val ownerAccount = User(ownerId, application.contactName, application.phone, Role.OWNER, ownerId = ownerId)
             val washId = newId("wash")
             val wash = Wash(washId, ownerAccount.id, application.washName, application.address, latitude, longitude,
-                application.posts, application.posts, 0.0, 0, 0.0, published = true, logoPath = application.logoPath)
+                application.posts, application.posts, 0.0, 0, 0.0, published = true, logoPath = application.logoPath,
+                description = application.description, coverPath = application.coverPath)
             val services = application.services.mapIndexed { index, service ->
                 Service("$washId-s$index", washId, service.name, service.description, service.price, if (service.extra) 15 else 40, extra = service.extra)
             }
-            val decided = application.copy(status = ApplicationStatus.APPROVED, latitude = latitude, longitude = longitude, washId = washId)
+            val temporaryPassword = generateTemporaryPassword()
+            val decided = application.copy(status = ApplicationStatus.APPROVED, latitude = latitude, longitude = longitude, washId = washId,
+                temporaryPassword = temporaryPassword)
             Triple(data.copy(
                 users = data.users + ownerAccount,
                 washes = data.washes + wash,
                 services = data.services + services,
                 washApplications = data.washApplications.map { if (it.id == id) decided else it },
-            ), secrets + PasswordHasher.create(ownerAccount.id, DemoData.DEMO_PASSWORD), Unit)
+            ), secrets + PasswordHasher.create(ownerAccount.id, temporaryPassword), Unit)
         }
     }
 
@@ -340,6 +356,31 @@ class LocalLanWashRepository @Inject constructor(
         require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
         require(price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
         data.copy(services = data.services.map { if (it.id == id) it.copy(price = price, enabled = enabled) else it }) to Unit
+    }
+
+    override suspend fun updateWashProfile(washId: String, description: String, coverPath: String?, logoPath: String?) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val wash = requireWash(data, washId)
+        require(mayManageWash(data, user, washId)) { "Нет доступа к этой мойке" }
+        require(description.trim().length <= 500) { "Описание должно содержать до 500 символов" }
+        data.copy(washes = data.washes.map { if (it.id == washId)
+            it.copy(description = description.trim(), coverPath = coverPath ?: it.coverPath, logoPath = logoPath ?: it.logoPath) else it }) to Unit
+    }
+
+    override suspend fun removeWashCover(washId: String) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        requireWash(data, washId)
+        require(mayManageWash(data, user, washId)) { "Нет доступа к этой мойке" }
+        data.copy(washes = data.washes.map { if (it.id == washId) it.copy(coverPath = null) else it }) to Unit
+    }
+
+    override suspend fun updateServiceInfo(id: String, name: String, description: String) = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val service = data.services.find { it.id == id } ?: error("Услуга не найдена")
+        require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
+        require(name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
+        require(description.trim().length <= 200) { "Описание должно содержать до 200 символов" }
+        data.copy(services = data.services.map { if (it.id == id) it.copy(name = name.trim(), description = description.trim()) else it }) to Unit
     }
 
     override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->
@@ -527,6 +568,12 @@ class LocalLanWashRepository @Inject constructor(
     }
 
     private fun newId(prefix: String) = "$prefix-${UUID.randomUUID()}"
+    private fun generateTemporaryPassword(): String {
+        val letters = "abcdefghjkmnpqrstuvwxyz"
+        val word = (1..4).map { letters.random() }.joinToString("")
+        val digits = (1..4).map { ('2'..'9').random() }.joinToString("")
+        return word + digits
+    }
     private fun csv(text: String): String {
         val safe = if (text.startsWith("=") || text.startsWith("+") || text.startsWith("-") || text.startsWith("@")) "'$text" else text
         return "\"${safe.replace("\"", "\"\"")}\""

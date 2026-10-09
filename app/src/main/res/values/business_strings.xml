@@ -177,4 +177,16 @@
     <string name="logo_crop_title">Кадрирование логотипа</string>
     <string name="logo_crop_result">Итог: пин на карте и значок мойки</string>
     <string name="logo_crop_done">Готово</string>
+    <string name="business_temporary_password_value">Временный пароль: %1$s — передайте владельцу</string>
+    <string name="business_apply_approved_hint">Заявка одобрена. Войдите по номеру %1$s с временным паролем: %2$s</string>
+    <string name="business_apply_description">Описание мойки (необязательно)</string>
+    <string name="business_apply_cover">Фото шапки (необязательно)</string>
+    <string name="business_apply_cover_add">Добавить фото шапки</string>
+    <string name="business_apply_cover_change">Заменить фото шапки</string>
+    <string name="business_edit_profile">Редактировать профиль</string>
+    <string name="business_revenue_7d">Выручка · 7 дней</string>
+    <string name="business_visits_7d">Визиты · 7 дней</string>
+    <string name="business_week_chart">Визиты по дням</string>
+    <string name="business_top_services">Популярные услуги</string>
+    <string name="business_top_service_value">%1$d · %2$d%%</string>
 </resources>

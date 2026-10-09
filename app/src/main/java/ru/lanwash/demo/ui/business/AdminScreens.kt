@@ -121,6 +121,10 @@ private fun AdminApplications(
                 } else if (application.rejectionReason.isNotBlank()) {
                     Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+                if (application.status == ApplicationStatus.APPROVED && application.temporaryPassword.isNotBlank()) {
+                    Text(stringResource(R.string.business_temporary_password_value, application.temporaryPassword),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         item { LwSectionTitle(stringResource(R.string.business_owner_applications_section)) }
