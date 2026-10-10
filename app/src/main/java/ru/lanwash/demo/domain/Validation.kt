@@ -89,3 +89,10 @@ object CarCatalog {
     val brands: List<String> = modelsByBrand.keys.toList()
     fun models(brand: String): List<String> = modelsByBrand[brand].orEmpty()
 }
+
+fun isValidWashHours(input: String): Boolean {
+    if (input == "Круглосуточно") return true
+    val match = Regex("([0-2][0-9]):([0-5][0-9])–([0-2][0-9]):([0-5][0-9])").matchEntire(input) ?: return false
+    val (fromH, fromM, toH, toM) = match.destructured
+    return fromH.toInt() < 24 && toH.toInt() < 24 && (fromH.toInt() * 60 + fromM.toInt()) < (toH.toInt() * 60 + toM.toInt())
+}

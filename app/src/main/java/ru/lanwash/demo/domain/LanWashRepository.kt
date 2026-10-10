@@ -26,9 +26,9 @@ interface LanWashRepository {
         services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>,
         description: String = "", coverPath: String? = null): WashApplication
     suspend fun decideWashApplication(id: String, approve: Boolean, reason: String = "", latitude: Double? = null, longitude: Double? = null)
-    suspend fun updateWashProfile(washId: String, description: String, coverPath: String?, logoPath: String?)
+    suspend fun updateWashProfile(washId: String, description: String, hours: String, coverPath: String?, logoPath: String?)
     suspend fun removeWashCover(washId: String)
-    suspend fun updateServiceInfo(id: String, name: String, description: String)
+    suspend fun updateServiceInfo(id: String, name: String, description: String, durationMinutes: Int)
     val favoriteWashIds: Flow<Set<String>>
     suspend fun toggleFavorite(washId: String)
     suspend fun updateService(id: String, price: Int, enabled: Boolean)

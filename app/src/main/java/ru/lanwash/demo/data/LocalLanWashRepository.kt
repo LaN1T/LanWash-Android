@@ -108,16 +108,19 @@ class LocalLanWashRepository @Inject constructor(
 
     override suspend fun signIn(phone: String, password: String): List<User> {
         initialized.await()
-        val matches = withContext(Dispatchers.Default) {
+        val (byPhone, matches) = withContext(Dispatchers.Default) {
             mutex.withLock {
                 val normalized = normalizePhone(phone)
-                state.value.users.filter { it.phone == normalized }.filter { user ->
+                val byPhone = state.value.users.filter { it.phone == normalized }
+                val matches = byPhone.filter { user ->
                     credentials.find { it.userId == user.id }?.let { PasswordHasher.matches(password, it) } == true
                 }
+                byPhone to matches
             }
         }
         require(matches.isNotEmpty()) { "Неверный телефон или пароль" }
-        val single = matches.singleOrNull() ?: return matches
+        if (byPhone.size > 1) return byPhone
+        val single = matches.single()
         mutex.withLock { checkEmployeeActive(state.value, single) }
         settings.setUser(single.id)
         return matches
@@ -358,13 +361,15 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(services = data.services.map { if (it.id == id) it.copy(price = price, enabled = enabled) else it }) to Unit
     }
 
-    override suspend fun updateWashProfile(washId: String, description: String, coverPath: String?, logoPath: String?) = mutate { data, user ->
+    override suspend fun updateWashProfile(washId: String, description: String, hours: String, coverPath: String?, logoPath: String?) = mutate { data, user ->
         requireRole(user, Role.OWNER)
         val wash = requireWash(data, washId)
         require(mayManageWash(data, user, washId)) { "Нет доступа к этой мойке" }
         require(description.trim().length <= 500) { "Описание должно содержать до 500 символов" }
+        require(isValidWashHours(hours.trim())) { "Введите время работы в формате ЧЧ:ММ–ЧЧ:ММ или «Круглосуточно»" }
         data.copy(washes = data.washes.map { if (it.id == washId)
-            it.copy(description = description.trim(), coverPath = coverPath ?: it.coverPath, logoPath = logoPath ?: it.logoPath) else it }) to Unit
+            it.copy(description = description.trim(), hours = hours.trim(),
+                coverPath = coverPath ?: it.coverPath, logoPath = logoPath ?: it.logoPath) else it }) to Unit
     }
 
     override suspend fun removeWashCover(washId: String) = mutate { data, user ->
@@ -374,13 +379,15 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(washes = data.washes.map { if (it.id == washId) it.copy(coverPath = null) else it }) to Unit
     }
 
-    override suspend fun updateServiceInfo(id: String, name: String, description: String) = mutate { data, user ->
+    override suspend fun updateServiceInfo(id: String, name: String, description: String, durationMinutes: Int) = mutate { data, user ->
         requireRole(user, Role.OWNER)
         val service = data.services.find { it.id == id } ?: error("Услуга не найдена")
         require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
         require(name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
         require(description.trim().length <= 200) { "Описание должно содержать до 200 символов" }
-        data.copy(services = data.services.map { if (it.id == id) it.copy(name = name.trim(), description = description.trim()) else it }) to Unit
+        require(durationMinutes in 5..480) { "Длительность должна быть от 5 до 480 минут" }
+        data.copy(services = data.services.map { if (it.id == id)
+            it.copy(name = name.trim(), description = description.trim(), durationMinutes = durationMinutes) else it }) to Unit
     }
 
     override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->

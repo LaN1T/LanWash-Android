@@ -589,25 +589,17 @@ class LocalRepositoryTest {
         val owner = snapshot.users.single { it.role == Role.OWNER && it.phone == "+79996665544" }
         val temporary = snapshot.washApplications.single { it.id == application.id }.temporaryPassword
         repo.signOut()
-        assertEquals(listOf(clientId), repo.signIn("+79996665544", "ClientPass2026!").map { it.id })
-        repo.signOut()
-        assertEquals(listOf(owner.id), repo.signIn("+79996665544", temporary).map { it.id })
-        repo.signOut()
-        repo.changePasswordBlocking(temporary)
-        val candidates = repo.signIn("+79996665544", "ClientPass2026!")
-        assertEquals(setOf(clientId, owner.id), candidates.map { it.id }.toSet())
+        val byClientPassword = repo.signIn("+79996665544", "ClientPass2026!")
+        assertEquals(setOf(clientId, owner.id), byClientPassword.map { it.id }.toSet())
+        assertNull(data().currentUserId)
+        val byOwnerPassword = repo.signIn("+79996665544", temporary)
+        assertEquals(setOf(clientId, owner.id), byOwnerPassword.map { it.id }.toSet())
         assertNull(data().currentUserId)
         repo.signInAs(owner.id)
         assertEquals(owner.id, data().currentUserId)
         repo.signOut()
         repo.signInAs(clientId)
         assertEquals(clientId, data().currentUserId)
-    }
-
-    private suspend fun LocalLanWashRepository.changePasswordBlocking(ownerPassword: String) {
-        signIn("+79996665544", ownerPassword)
-        changePassword(ownerPassword, "ClientPass2026!")
-        signOut()
     }
 
     @Test fun secondOwnerApplicationOnSamePhoneIsRejected() = runBlocking {
@@ -625,27 +617,35 @@ class LocalRepositoryTest {
         val photo = File.createTempFile("wash", ".png", context.filesDir)
         try {
             photo.writeBytes(byteArrayOf(1, 2, 3))
-            repo.updateWashProfile("arbat", "Мойка у Никитского бульвара", photo.absolutePath, photo.absolutePath)
+            repo.updateWashProfile("arbat", "Мойка у Никитского бульвара", "09:00–21:00", photo.absolutePath, photo.absolutePath)
             val updated = data().washes.single { it.id == "arbat" }
             assertEquals("Мойка у Никитского бульвара", updated.description)
             assertEquals(photo.absolutePath, updated.coverPath)
             assertEquals(photo.absolutePath, updated.logoPath)
-            repo.updateWashProfile("arbat", "Новое описание", null, null)
+            assertEquals("09:00–21:00", updated.hours)
+            repo.updateWashProfile("arbat", "Новое описание", "Круглосуточно", null, null)
             val reupdated = data().washes.single { it.id == "arbat" }
             assertEquals("Новое описание", reupdated.description)
             assertEquals(photo.absolutePath, reupdated.coverPath)
             repo.removeWashCover("arbat")
             assertNull(data().washes.single { it.id == "arbat" }.coverPath)
-            repo.updateServiceInfo("arbat-basic", "Базовая мойка+", "Кузов, коврики и стёкла")
+            assertEquals("Круглосуточно", reupdated.hours)
+            repo.updateServiceInfo("arbat-basic", "Базовая мойка+", "Кузов, коврики и стёкла", 45)
             val service = data().services.single { it.id == "arbat-basic" }
             assertEquals("Базовая мойка+", service.name)
             assertEquals("Кузов, коврики и стёкла", service.description)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Б", "") }.isFailure)
-            assertTrue(runCatching { repo.updateWashProfile("arbat", "я".repeat(501), null, null) }.isFailure)
-            assertTrue(runCatching { repo.updateWashProfile("petrovka", "Чужая мойка", null, null) }.isFailure)
+            assertEquals(45, service.durationMinutes)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Б", "", 40) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 4) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 481) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "я".repeat(501), "08:00–22:00", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "Описание", "25:00–26:00", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "Описание", "22:00–08:00", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "Описание", "с 8 до 10", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("petrovka", "Чужая мойка", "08:00–22:00", null, null) }.isFailure)
             repo.signInDemo(Role.CLIENT)
-            assertTrue(runCatching { repo.updateWashProfile("arbat", "X", null, null) }.isFailure)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "") }.isFailure)
+            assertTrue(runCatching { repo.updateWashProfile("arbat", "X", "08:00–22:00", null, null) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 40) }.isFailure)
         } finally { photo.delete() }
     }
 

@@ -189,4 +189,10 @@
     <string name="business_week_chart">Визиты по дням</string>
     <string name="business_top_services">Популярные услуги</string>
     <string name="business_top_service_value">%1$d · %2$d%%</string>
+    <string name="business_hours_title">Время работы</string>
+    <string name="business_hours_round_clock">Круглосуточно</string>
+    <string name="business_hours_from">с (ЧЧ:ММ)</string>
+    <string name="business_hours_to">до (ЧЧ:ММ)</string>
+    <string name="business_hours_invalid">Введите время в формате ЧЧ:ММ, начало раньше конца</string>
+    <string name="business_service_minutes">Длительность, мин</string>
 </resources>

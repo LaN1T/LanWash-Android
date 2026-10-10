@@ -185,9 +185,9 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
             onCreateWash = { name, address, posts, taxId, success -> vm.action(onSuccess = success) { createWash(name, address, posts, taxId) } },
-            onUpdateWashProfile = { washId, description, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, coverPath, logoPath) } },
+            onUpdateWashProfile = { washId, description, hours, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, hours, coverPath, logoPath) } },
             onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
-            onUpdateServiceInfo = { id, name, description, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description) } },
+            onUpdateServiceInfo = { id, name, description, duration, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description, duration) } },
             onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, loading = loading, error = error)
     }
     Scaffold(Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
