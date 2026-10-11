@@ -25,7 +25,7 @@ internal object DemoData {
             Wash("petrovka", "owner-shine", "Блеск · Петровка", "Москва, Петровка, 24",
                 55.7671, 37.6161, 3, 1, 4.9, 203, 1.4),
             Wash("aqua", "owner-aqua", "Аква · Новая мойка", "Москва, Большая Никитская, 24",
-                55.7584, 37.5973, 2, 2, 0.0, 0, 1.2, published = false),
+                55.7584, 37.5973, 2, 2, 0.0, 0, 1.2),
         )
         val services = washes.flatMap { wash ->
             listOf(
@@ -80,8 +80,6 @@ internal object DemoData {
             ),
             operations = historyOperations,
             rules = listOf(LoyaltyRules("owner"), LoyaltyRules("owner-shine", 7, 20, 60), LoyaltyRules("owner-aqua")),
-            applications = listOf(BusinessApplication("application-aqua", "owner-aqua", "aqua", "Аква · Новая мойка",
-                "Москва, Большая Никитская, 24", "7710123458", 2)),
             complaints = listOf(
                 Complaint("complaint-1", "petrovka", "Слабый напор пены на посту 2", "Пена подаётся неравномерно. Просим проверить оборудование.", at(-2, 15)),
                 Complaint("complaint-2", "tverskaya", "Не пришёл электронный чек", "После мойки не получил чек. Оплата 300 ₽.", at(-1, 17)),

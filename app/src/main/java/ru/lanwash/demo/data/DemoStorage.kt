@@ -23,12 +23,12 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
             bonusLots = dao.bonusLots().map { json.decodeFromString<BonusLot>(it.payload) },
             operations = dao.operations().map { json.decodeFromString<WalletOperation>(it.payload) },
             rules = dao.rules().map { json.decodeFromString<LoyaltyRules>(it.payload) },
-            applications = dao.applications().map { json.decodeFromString<BusinessApplication>(it.payload) },
             washApplications = dao.washApplications().map { json.decodeFromString<WashApplication>(it.payload) },
             complaints = dao.complaints().map { json.decodeFromString<Complaint>(it.payload) },
             employees = dao.employees().map { json.decodeFromString<Employee>(it.payload) },
             receiptClaims = dao.receipts().map { json.decodeFromString<ReceiptClaim>(it.payload) },
             subscriptions = dao.subscriptions().map { json.decodeFromString<Subscription>(it.payload) },
+            networks = dao.washNetworks().map { json.decodeFromString<WashNetwork>(it.payload) },
             ready = true,
         ), dao.credentials())
     }
@@ -45,11 +45,11 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
         dao.clearOperations(); dao.insertOperations(snapshot.operations.map { OperationRow(it.id, json.encodeToString(it)) })
         dao.clearWashApplications(); dao.insertWashApplications(snapshot.washApplications.map { WashApplicationRow(it.id, json.encodeToString(it)) })
         dao.clearRules(); dao.insertRules(snapshot.rules.map { RulesRow(it.ownerId, json.encodeToString(it)) })
-        dao.clearApplications(); dao.insertApplications(snapshot.applications.map { ApplicationRow(it.id, json.encodeToString(it)) })
         dao.clearComplaints(); dao.insertComplaints(snapshot.complaints.map { ComplaintRow(it.id, json.encodeToString(it)) })
         dao.clearEmployees(); dao.insertEmployees(snapshot.employees.map { EmployeeRow(it.id, json.encodeToString(it)) })
         dao.clearReceipts(); dao.insertReceipts(snapshot.receiptClaims.map { ReceiptRow(it.id, json.encodeToString(it)) })
         dao.clearSubscriptions(); dao.insertSubscriptions(snapshot.subscriptions.map { SubscriptionRow(it.id, json.encodeToString(it)) })
+        dao.clearWashNetworks(); dao.insertWashNetworks(snapshot.networks.map { WashNetworkRow(it.id, json.encodeToString(it)) })
         dao.clearCredentials(); dao.insertCredentials(state.credentials)
     }
 }

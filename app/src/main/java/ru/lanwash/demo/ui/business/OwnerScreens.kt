@@ -48,15 +48,16 @@ fun OwnerScreen(
     snapshot: AppSnapshot,
     section: OwnerSection = OwnerSection.OVERVIEW,
     onSection: (OwnerSection) -> Unit,
-    onServiceUpdate: (String, Int, Boolean, () -> Unit) -> Unit,
     onLoyaltyUpdate: (Int, Int, Int, () -> Unit) -> Unit,
     onAddEmployee: (String, String, String, String, String, () -> Unit) -> Unit,
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
-    onCreateWash: (String, String, Int, String, () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onAddWash: () -> Unit = {},
+    onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onActivateNetwork: (String, () -> Unit) -> Unit = { _, _ -> },
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     onRemoveWashCover: (String) -> Unit = {},
-    onUpdateServiceInfo: (String, String, String, Int, () -> Unit) -> Unit = { _, _, _, _, _ -> },
+    onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
 ) {
@@ -70,14 +71,16 @@ fun OwnerScreen(
         OwnerSection.CLIENTS -> R.string.business_clients
         OwnerSection.JOURNAL -> R.string.business_journal
     })
+    val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
     Column(Modifier.fillMaxSize()) {
         LwTopBar(title,
             onBack = if (section in backSections) ({ onSection(OwnerSection.OVERVIEW) }) else null,
-            subtitle = if (section == OwnerSection.OVERVIEW) stringResource(R.string.business_owner_network) else null)
+            subtitle = if (section == OwnerSection.OVERVIEW)
+                (network?.let { stringResource(R.string.business_network_active_subtitle, it.name) } ?: stringResource(R.string.business_owner_network)) else null)
         when (section) {
             OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
-            OwnerSection.WASHES -> OwnerWashes(snapshot, washes, loading, error, onServiceUpdate, onCreateWash,
-                onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
+            OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash,
+                onAddService, onActivateNetwork, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
             OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), loading) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
             OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onAddEmployee, onEmployeeActive)
             OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes)
@@ -206,20 +209,65 @@ private fun WeekChart(counts: List<Int>, labels: List<String>) {
 @Composable
 private fun OwnerWashes(
     snapshot: AppSnapshot,
+    ownerId: String,
     washes: List<Wash>,
     loading: Boolean,
     error: String?,
-    onUpdate: (String, Int, Boolean, () -> Unit) -> Unit,
-    onCreateWash: (String, String, Int, String, () -> Unit) -> Unit,
+    onAddWash: () -> Unit,
+    onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit,
+    onActivateNetwork: (String, () -> Unit) -> Unit,
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit,
     onRemoveWashCover: (String) -> Unit,
-    onUpdateServiceInfo: (String, String, String, Int, () -> Unit) -> Unit,
+    onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit,
 ) {
-    var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Service?>(null) }
+    var addingServiceTo by remember { mutableStateOf<String?>(null) }
+    var networkDialog by rememberSaveable { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<Wash?>(null) }
+    val applications = snapshot.washApplications.filter { it.existingOwnerId == ownerId }.sortedByDescending { it.createdAt }
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { LwPrimaryButton(stringResource(R.string.business_add_wash), { adding = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Add) }
+        item { LwPrimaryButton(stringResource(R.string.business_add_wash), onAddWash, Modifier.fillMaxWidth(), icon = Icons.Outlined.Add) }
+        item {
+            val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
+            val publishedCount = washes.count { it.published }
+            LwPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Outlined.Hub, null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.business_network_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (network != null) LwBadge(stringResource(R.string.business_network_active, network.name, network.washCount), MaterialTheme.extendedColors.success)
+                }
+                if (network == null) {
+                    Text(stringResource(R.string.business_network_calculator), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (publishedCount >= 2) {
+                        val total = 1999 + 999 * (publishedCount - 1)
+                        Text(stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
+                        LwPrimaryButton(stringResource(R.string.business_network_activate, money(total)), { networkDialog = true }, Modifier.fillMaxWidth(), enabled = !loading)
+                    }
+                }
+            }
+        }
+        if (applications.isNotEmpty()) {
+            item { LwSectionTitle(stringResource(R.string.business_my_applications)) }
+            items(applications, key = { it.id }) { application ->
+                LwPanel(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(application.washName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(application.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LwBadge(applicationStatusText(application.status), when (application.status) {
+                            ApplicationStatus.PENDING -> MaterialTheme.extendedColors.warning
+                            ApplicationStatus.APPROVED -> MaterialTheme.extendedColors.success
+                            ApplicationStatus.REJECTED -> MaterialTheme.colorScheme.error
+                        })
+                    }
+                    if (application.rejectionReason.isNotBlank()) {
+                        Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
         item { Text(stringResource(R.string.business_washes_description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (washes.isEmpty()) item { LwEmpty(stringResource(R.string.business_no_washes)) }
         items(washes, key = { it.id }) { wash ->
@@ -232,15 +280,15 @@ private fun OwnerWashes(
                     PublicationBadge(wash.published)
                 }
                 Text(stringResource(R.string.business_wash_details, wash.posts, wash.hours), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                snapshot.applications.find { it.washId == wash.id }?.let { application ->
-                    if (application.status == ApplicationStatus.PENDING) LwBadge(stringResource(R.string.business_application_pending), MaterialTheme.extendedColors.warning)
-                    else if (application.status == ApplicationStatus.REJECTED) Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
                 OutlinedButton(onClick = { editingProfile = wash }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
                     Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.business_edit_profile))
                 }
                 HorizontalDivider()
+                OutlinedButton(onClick = { addingServiceTo = wash.id }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.business_add_service))
+                }
                 snapshot.services.filter { it.washId == wash.id }.forEach { service ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -254,71 +302,85 @@ private fun OwnerWashes(
             }
         }
     }
-    if (adding) AddWashDialog(loading, error, { adding = false }) { name, address, posts, taxId ->
-        onCreateWash(name, address, posts, taxId) { adding = false }
-    }
     editingProfile?.let { wash ->
-        EditWashProfileDialog(wash, snapshot.services.filter { it.washId == wash.id }, loading, error,
+        EditWashProfileDialog(wash, loading, error,
             onDismiss = { editingProfile = null },
-            onSave = { description, hours, coverPath, coverRemoved, logoPath, serviceEdits ->
+            onSave = { description, hours, coverPath, coverRemoved, logoPath ->
                 onUpdateWashProfile(wash.id, description, hours, coverPath, logoPath) {
                     if (coverRemoved) onRemoveWashCover(wash.id)
-                    val changed = serviceEdits.entries.toList()
-                    fun next(index: Int) {
-                        if (index >= changed.size) { editingProfile = null; return }
-                        val (id, edit) = changed[index]
-                        onUpdateServiceInfo(id, edit.first, edit.second, edit.third) { next(index + 1) }
-                    }
-                    next(0)
+                    editingProfile = null
                 }
             })
     }
     editing?.let { service ->
-        var price by rememberSaveable(service.id) { mutableStateOf(service.price.toString()) }
-        var enabled by rememberSaveable(service.id) { mutableStateOf(service.enabled) }
-        AlertDialog(onDismissRequest = { if (!loading) editing = null },
-            title = { Text(service.name) },
+        ServiceDialog(service, loading, error, onDismiss = { editing = null },
+            onSave = { name, description, price, duration, extra, enabled ->
+                onUpdateServiceInfo(service.id, name, description, price, duration, extra, enabled) { editing = null }
+            })
+    }
+    addingServiceTo?.let { washId ->
+        ServiceDialog(null, loading, error, onDismiss = { addingServiceTo = null },
+            onSave = { name, description, price, duration, extra, _ ->
+                onAddService(washId, name, description, price, duration, extra) { addingServiceTo = null }
+            })
+    }
+    if (networkDialog) {
+        var name by rememberSaveable { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { if (!loading) networkDialog = false },
+            title = { Text(stringResource(R.string.business_network_confirm)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                    NumberField(price, { price = it }, stringResource(R.string.business_price_rubles), enabled = !loading)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.business_service_available), Modifier.weight(1f))
-                        Switch(enabled, { enabled = it }, enabled = !loading)
-                    }
+                    OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
+                        label = { Text(stringResource(R.string.business_network_name)) })
+                    Text(stringResource(R.string.business_network_demo_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { onUpdate(service.id, price.toInt(), enabled) { editing = null } }, enabled = !loading && price.toIntOrNull()?.let { it in 1..100_000 } == true) { Text(stringResource(R.string.business_save)) } },
-            dismissButton = { TextButton(onClick = { editing = null }, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
+            confirmButton = { TextButton(onClick = { onActivateNetwork(name.trim()) { networkDialog = false } }, enabled = !loading && name.trim().length >= 2) { Text(stringResource(R.string.business_network_confirm)) } },
+            dismissButton = { TextButton(onClick = { networkDialog = false }, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
     }
 }
 
 @Composable
-private fun AddWashDialog(loading: Boolean, error: String?, onDismiss: () -> Unit, onCreate: (String, String, Int, String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var address by rememberSaveable { mutableStateOf("") }
-    var taxId by rememberSaveable { mutableStateOf("") }
-    var posts by rememberSaveable { mutableStateOf("") }
-    val valid = name.trim().length in 2..80 && address.trim().length in 5..160 && isValidTaxId(taxId) && posts.toIntOrNull()?.let { it in 1..20 } == true
+private fun ServiceDialog(
+    service: Service?,
+    loading: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Int, Int, Boolean, Boolean) -> Unit,
+) {
+    var name by rememberSaveable(service?.id) { mutableStateOf(service?.name.orEmpty()) }
+    var description by rememberSaveable(service?.id) { mutableStateOf(service?.description.orEmpty()) }
+    var price by rememberSaveable(service?.id) { mutableStateOf(service?.price?.toString().orEmpty()) }
+    var duration by rememberSaveable(service?.id) { mutableStateOf(service?.durationMinutes?.toString() ?: "40") }
+    var extra by rememberSaveable(service?.id) { mutableStateOf(service?.extra ?: false) }
+    var enabled by rememberSaveable(service?.id) { mutableStateOf(service?.enabled ?: true) }
+    val valid = name.trim().length in 2..60 && description.trim().length <= 200 &&
+        price.toIntOrNull()?.let { it in 1..100_000 } == true && duration.toIntOrNull()?.let { it in 5..480 } == true
     AlertDialog(onDismissRequest = { if (!loading) onDismiss() },
-        title = { Text(stringResource(R.string.business_add_wash)) },
+        title = { Text(service?.name ?: stringResource(R.string.business_add_service)) },
         text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!error.isNullOrBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
-                item { OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !loading, label = { Text(stringResource(R.string.business_wash_name)) }, singleLine = true) }
-                item { OutlinedTextField(address, { address = it.take(160) }, Modifier.fillMaxWidth(), enabled = !loading, label = { Text(stringResource(R.string.business_wash_address)) }, minLines = 2, maxLines = 3) }
-                item {
-                    OutlinedTextField(taxId, { taxId = it.filter(Char::isDigit).take(12) }, Modifier.fillMaxWidth(), enabled = !loading,
-                        label = { Text(stringResource(R.string.business_wash_tax_id)) }, singleLine = true,
-                        isError = taxId.length >= 10 && !isValidTaxId(taxId),
-                        supportingText = { Text(stringResource(R.string.business_wash_tax_id_hint)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
+                    label = { Text(stringResource(R.string.business_apply_service_name)) })
+                OutlinedTextField(description, { description = it.take(200) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
+                    label = { Text(stringResource(R.string.business_apply_service_description)) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(price, { price = it }, stringResource(R.string.business_price_rubles), enabled = !loading)
                 }
-                item { NumberField(posts, { posts = it.take(2) }, stringResource(R.string.business_wash_post_count), stringResource(R.string.business_wash_post_hint), enabled = !loading) }
-                item { Text(stringResource(R.string.business_new_wash_moderation), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                NumberField(duration, { duration = it.take(3) }, stringResource(R.string.business_service_minutes), enabled = !loading)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.business_service_extra_toggle), Modifier.weight(1f))
+                    Switch(extra, { extra = it }, enabled = !loading)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.business_service_available), Modifier.weight(1f))
+                    Switch(enabled, { enabled = it }, enabled = !loading)
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), address.trim(), posts.toInt(), taxId) }, enabled = valid && !loading) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_send_application)) } },
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), description.trim(), price.toInt(), duration.toInt(), extra, enabled) }, enabled = valid && !loading) { Text(stringResource(R.string.business_save)) } },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
 }
 
@@ -489,11 +551,10 @@ private fun OwnerJournal(snapshot: AppSnapshot, ownerId: String, onExport: () ->
 @Composable
 private fun EditWashProfileDialog(
     wash: Wash,
-    services: List<Service>,
     loading: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String?, Boolean, String?, Map<String, Triple<String, String, Int>>) -> Unit,
+    onSave: (String, String, String?, Boolean, String?) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -506,7 +567,6 @@ private fun EditWashProfileDialog(
     val hoursParts = wash.hours.split("–")
     var hoursFrom by rememberSaveable(wash.id) { mutableStateOf(hoursParts.getOrNull(0).orEmpty().ifBlank { "08:00" }) }
     var hoursTo by rememberSaveable(wash.id) { mutableStateOf(hoursParts.getOrNull(1).orEmpty().ifBlank { "22:00" }) }
-    val serviceEdits = remember(wash.id) { services.associate { it.id to mutableStateOf(Triple(it.name, it.description, it.durationMinutes.toString())) } }
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) cropSource = uri
     }
@@ -520,14 +580,7 @@ private fun EditWashProfileDialog(
     val coverWasRemoved = coverRemoved && wash.coverPath != null
     val hours = if (roundClock) "Круглосуточно" else "${hoursFrom.trim()}–${hoursTo.trim()}"
     val hoursValid = isValidWashHours(hours)
-    val changedServices = serviceEdits.filter { (id, edit) ->
-        val service = services.first { it.id == id }
-        edit.value.first.trim() != service.name || edit.value.second.trim() != service.description ||
-            edit.value.third.toIntOrNull() != service.durationMinutes
-    }
-    val servicesValid = serviceEdits.all { (_, edit) -> edit.value.first.trim().length in 2..60 && edit.value.second.trim().length <= 200 &&
-        edit.value.third.toIntOrNull()?.let { it in 5..480 } == true }
-    val changed = description.trim() != wash.description || hours != wash.hours || logoChanged || coverChanged || coverWasRemoved || changedServices.isNotEmpty()
+    val changed = description.trim() != wash.description || hours != wash.hours || logoChanged || coverChanged || coverWasRemoved
     AlertDialog(onDismissRequest = { if (!loading) onDismiss() },
         title = { Text(stringResource(R.string.business_edit_profile)) },
         text = {
@@ -582,31 +635,31 @@ private fun EditWashProfileDialog(
                         }
                     }
                 }
-                item { Text(stringResource(R.string.business_apply_services), style = MaterialTheme.typography.labelLarge) }
-                services.forEach { service ->
-                    item {
-                        val edit = serviceEdits.getValue(service.id)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(edit.value.first, { edit.value = edit.value.copy(first = it.take(60)) }, Modifier.fillMaxWidth(),
-                                enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.business_apply_service_name)) })
-                            OutlinedTextField(edit.value.second, { edit.value = edit.value.copy(second = it.take(200)) }, Modifier.fillMaxWidth(),
-                                enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.business_apply_service_description)) })
-                            OutlinedTextField(edit.value.third, { edit.value = edit.value.copy(third = it.filter(Char::isDigit).take(3)) }, Modifier.fillMaxWidth(),
-                                enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.business_service_minutes)) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                onSave(description.trim(), hours, if (coverChanged) coverPath else null, coverWasRemoved, if (logoChanged) logoPath else null,
-                    changedServices.mapValues { Triple(it.value.value.first.trim(), it.value.value.second.trim(), it.value.value.third.toInt()) })
-            }, enabled = !loading && changed && servicesValid && hoursValid) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_save)) }
+                onSave(description.trim(), hours, if (coverChanged) coverPath else null, coverWasRemoved, if (logoChanged) logoPath else null)
+            }, enabled = !loading && changed && hoursValid) { Text(stringResource(if (loading) R.string.client_loading else R.string.business_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
     cropSource?.let { uri ->
         LogoCropDialog(uri, onDismiss = { cropSource = null }, onDone = { path -> logoPath = path; cropSource = null })
+    }
+}
+
+@Composable
+fun OwnerAddWashScreen(
+    loading: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onSubmit: (String, String, String, String, Int, List<WashApplicationService>, String?, List<String>, String, String?, () -> Unit) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        LwTopBar(stringResource(R.string.business_owner_add_wash_title), onBack)
+        WashApplicationForm(showContactFields = false, loading = loading, error = error,
+            onSubmit = { name, phone, washName, address, posts, services, logo, photos, description, cover ->
+                onSubmit(name, phone, washName, address, posts, services, logo, photos, description, cover, onBack)
+            })
     }
 }

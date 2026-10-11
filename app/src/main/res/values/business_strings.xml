@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="business_owner_overview">Обзор сети</string>
+    <string name="business_owner_overview">Обзор мойки</string>
     <string name="business_owner_network">Доходы, посещения и работа моек</string>
     <string name="business_washes">Мойки</string>
     <string name="business_loyalty">Программа лояльности</string>
@@ -195,4 +195,18 @@
     <string name="business_hours_to">до (ЧЧ:ММ)</string>
     <string name="business_hours_invalid">Введите время в формате ЧЧ:ММ, начало раньше конца</string>
     <string name="business_service_minutes">Длительность, мин</string>
+    <string name="business_owner_add_wash_title">Новая мойка</string>
+    <string name="business_application_sent">Заявка отправлена на модерацию</string>
+    <string name="business_my_applications">Мои заявки</string>
+    <string name="business_add_service">Добавить услугу</string>
+    <string name="business_service_extra_toggle">Доп. услуга</string>
+    <string name="business_network_title">Сеть моек</string>
+    <string name="business_network_calculator">Подключение 1999 ₽ + 999 ₽ за каждый филиал сверх первого</string>
+    <string name="business_network_calc_value">%1$d моек: 1999 ₽ + 999 ₽ × %2$d = %3$s</string>
+    <string name="business_network_activate">Оформить сеть · %1$s</string>
+    <string name="business_network_name">Название сети</string>
+    <string name="business_network_confirm">Оформить сеть</string>
+    <string name="business_network_demo_note">Демо: оплата моделируется, сеть активируется сразу</string>
+    <string name="business_network_active">Сеть «%1$s» · %2$d моек</string>
+    <string name="business_network_active_subtitle">Сеть «%1$s»</string>
 </resources>

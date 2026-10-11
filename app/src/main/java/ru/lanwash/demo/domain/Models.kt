@@ -154,20 +154,7 @@ enum class ApplicationStatus(val title: String) {
 }
 
 @Serializable
-data class BusinessApplication(
-    val id: String,
-    val ownerId: String,
-    val washId: String,
-    val businessName: String,
-    val address: String,
-    val taxId: String,
-    val posts: Int,
-    val status: ApplicationStatus = ApplicationStatus.PENDING,
-    val rejectionReason: String = "",
-)
-
-@Serializable
-data class WashApplicationService(val name: String, val price: Int, val description: String = "", val extra: Boolean = false)
+data class WashApplicationService(val name: String, val price: Int, val description: String = "", val extra: Boolean = false, val durationMinutes: Int = 0)
 
 @Serializable
 data class WashApplication(
@@ -186,6 +173,7 @@ data class WashApplication(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val washId: String? = null,
+    val existingOwnerId: String? = null,
     val temporaryPassword: String = "",
     val description: String = "",
     val coverPath: String? = null,
@@ -237,6 +225,17 @@ data class Subscription(
 )
 
 @Serializable
+data class WashNetwork(
+    val id: String,
+    val ownerId: String,
+    val name: String,
+    val price: Int,
+    val washCount: Int,
+    val createdAt: Long,
+    val active: Boolean = true,
+)
+
+@Serializable
 data class AppSnapshot(
     val users: List<User> = emptyList(),
     val washes: List<Wash> = emptyList(),
@@ -246,12 +245,12 @@ data class AppSnapshot(
     val bonusLots: List<BonusLot> = emptyList(),
     val operations: List<WalletOperation> = emptyList(),
     val rules: List<LoyaltyRules> = emptyList(),
-    val applications: List<BusinessApplication> = emptyList(),
     val washApplications: List<WashApplication> = emptyList(),
     val complaints: List<Complaint> = emptyList(),
     val employees: List<Employee> = emptyList(),
     val receiptClaims: List<ReceiptClaim> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
+    val networks: List<WashNetwork> = emptyList(),
     val currentUserId: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val ready: Boolean = false,

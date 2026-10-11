@@ -134,7 +134,7 @@ class LocalRepositoryTest {
         val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
         repo.signInDemo(Role.OWNER)
-        repo.updateService("arbat-basic", 1000, true)
+        repo.updateServiceInfo("arbat-basic", "Базовая мойка", "Кузов и коврики", 1000, 40, extra = false, enabled = true)
         assertEquals(800, data().appointments.single { it.id == booking.id }.total)
         assertEquals(800, data().appointments.single { it.id == booking.id }.serviceQuotes.single().price)
         assertEquals(1000, data().services.single { it.id == "arbat-basic" }.price)
@@ -148,30 +148,7 @@ class LocalRepositoryTest {
         assertEquals(true, data().receiptClaims.single { it.id == "receipt-demo-1" }.approved)
     }
 
-    @Test fun moderationPersistsDecisionAndGatesPublication() = runBlocking {
-        repo.signInDemo(Role.ADMIN)
-        assertTrue(runCatching { repo.setWashPublished("aqua", true) }.isFailure)
-        repo.decideApplication("application-aqua", false, "Нужны реквизиты организации")
-        val snapshot = data()
-        assertEquals(ApplicationStatus.REJECTED, snapshot.applications.single().status)
-        assertEquals("Нужны реквизиты организации", snapshot.applications.single().rejectionReason)
-        assertFalse(snapshot.washes.single { it.id == "aqua" }.published)
-    }
 
-    @Test fun ownerCreatesUnpublishedWashAndModerationApplicationTogether() = runBlocking {
-        repo.signInDemo(Role.CLIENT)
-        assertTrue(runCatching { repo.createWash("Новая мойка", "Москва, улица Садовая, 2", 4) }.isFailure)
-        repo.signInDemo(Role.OWNER)
-        val wash = repo.createWash("Новая мойка", "Москва, улица Садовая, 2", 4, "7700000009")
-        val snapshot = data()
-        assertFalse(wash.published)
-        assertEquals("owner", wash.ownerId)
-        assertEquals(ApplicationStatus.PENDING, snapshot.applications.single { it.washId == wash.id }.status)
-        assertTrue(snapshot.services.any { it.washId == wash.id && !it.extra })
-        repo.signInDemo(Role.ADMIN)
-        repo.decideApplication(snapshot.applications.single { it.washId == wash.id }.id, true)
-        assertTrue(data().washes.single { it.id == wash.id }.published)
-    }
 
     @Test fun subscriptionOnlyConsumesVisitAtCompletionAndCannotAwardCashback() = runBlocking {
         repo.signInDemo(Role.CLIENT)
@@ -343,8 +320,7 @@ class LocalRepositoryTest {
     }
 
     @Test fun approvedDemoWashHasOwnerAndCashierWithoutRecreatingItsApplication() = runBlocking {
-        repo.signInDemo(Role.ADMIN)
-        repo.decideApplication("application-aqua", true)
+        assertTrue(data().washes.single { it.id == "aqua" }.published)
         repo.signIn("+79000000008", DemoData.DEMO_PASSWORD)
         assertEquals("owner-aqua", data().currentUser?.ownerId)
         repo.signInDemo(Role.CLIENT)
@@ -630,14 +606,18 @@ class LocalRepositoryTest {
             repo.removeWashCover("arbat")
             assertNull(data().washes.single { it.id == "arbat" }.coverPath)
             assertEquals("Круглосуточно", reupdated.hours)
-            repo.updateServiceInfo("arbat-basic", "Базовая мойка+", "Кузов, коврики и стёкла", 45)
+            repo.updateServiceInfo("arbat-basic", "Базовая мойка+", "Кузов, коврики и стёкла", 900, 45, extra = true, enabled = false)
             val service = data().services.single { it.id == "arbat-basic" }
             assertEquals("Базовая мойка+", service.name)
             assertEquals("Кузов, коврики и стёкла", service.description)
+            assertEquals(900, service.price)
             assertEquals(45, service.durationMinutes)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Б", "", 40) }.isFailure)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 4) }.isFailure)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 481) }.isFailure)
+            assertTrue(service.extra)
+            assertFalse(service.enabled)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Б", "", 800, 40, false, true) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 0, 40, false, true) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 800, 4, false, true) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 800, 481, false, true) }.isFailure)
             assertTrue(runCatching { repo.updateWashProfile("arbat", "я".repeat(501), "08:00–22:00", null, null) }.isFailure)
             assertTrue(runCatching { repo.updateWashProfile("arbat", "Описание", "25:00–26:00", null, null) }.isFailure)
             assertTrue(runCatching { repo.updateWashProfile("arbat", "Описание", "22:00–08:00", null, null) }.isFailure)
@@ -645,7 +625,7 @@ class LocalRepositoryTest {
             assertTrue(runCatching { repo.updateWashProfile("petrovka", "Чужая мойка", "08:00–22:00", null, null) }.isFailure)
             repo.signInDemo(Role.CLIENT)
             assertTrue(runCatching { repo.updateWashProfile("arbat", "X", "08:00–22:00", null, null) }.isFailure)
-            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 40) }.isFailure)
+            assertTrue(runCatching { repo.updateServiceInfo("arbat-basic", "Базовая", "", 800, 40, false, true) }.isFailure)
         } finally { photo.delete() }
     }
 
@@ -695,5 +675,69 @@ class LocalRepositoryTest {
         val decoded = Json.decodeFromString<WashApplicationService>("""{"name":"Базовая","price":500}""")
         assertEquals("", decoded.description)
         assertFalse(decoded.extra)
+    }
+
+    @Test fun ownerApplicationUsesProfileContactsAndApprovesWithoutNewAccount() = runBlocking {
+        repo.signInDemo(Role.OWNER)
+        val services = listOf(WashApplicationService("Комплекс", 900, durationMinutes = 60))
+        val application = repo.submitWashApplication("", "", "Мойка владельца", "Москва, Профсоюзная, 5", 2, services, null, emptyList())
+        assertEquals("owner", application.existingOwnerId)
+        assertEquals("Алексей Морозов", application.contactName)
+        assertEquals("+79000000002", application.phone)
+        val usersBefore = data().users.size
+        repo.signInDemo(Role.ADMIN)
+        repo.decideWashApplication(application.id, true, latitude = 55.68, longitude = 37.55)
+        val snapshot = data()
+        assertEquals(usersBefore, snapshot.users.size)
+        val decided = snapshot.washApplications.single { it.id == application.id }
+        assertEquals(ApplicationStatus.APPROVED, decided.status)
+        assertEquals("", decided.temporaryPassword)
+        val wash = snapshot.washes.single { it.id == decided.washId }
+        assertEquals("owner", wash.ownerId)
+        assertTrue(wash.published)
+        assertEquals(60, snapshot.services.single { it.id == "${wash.id}-s0" }.durationMinutes)
+        repo.signOut()
+        repo.signInDemo(Role.OWNER)
+        assertTrue(data().washApplications.any { it.id == application.id && it.existingOwnerId == "owner" })
+    }
+
+    @Test fun anonymousApplicationStillRequiresContactValidation() = runBlocking {
+        assertTrue(runCatching {
+            repo.submitWashApplication("", "", "Мойка", "Москва, Садовая, 1", 2, listOf(WashApplicationService("Базовая", 500)), null, emptyList())
+        }.isFailure)
+        val application = repo.submitWashApplication("Игнат", "+79991113355", "Мойка", "Москва, Садовая, 1", 2,
+            listOf(WashApplicationService("Базовая", 500)), null, emptyList())
+        assertNull(application.existingOwnerId)
+    }
+
+    @Test fun addServiceCreatesEnabledServiceWithOwnerChecks() = runBlocking {
+        repo.signInDemo(Role.OWNER)
+        val created = repo.addService("arbat", "Полировка фар", "Полировка и защита", 600, 25, extra = true)
+        assertTrue(created.id.startsWith("arbat-s"))
+        assertTrue(created.enabled)
+        assertEquals(created, data().services.single { it.id == created.id })
+        assertTrue(runCatching { repo.addService("arbat", "П", "", 600, 25, false) }.isFailure)
+        assertTrue(runCatching { repo.addService("arbat", "Полировка", "", 0, 25, false) }.isFailure)
+        assertTrue(runCatching { repo.addService("arbat", "Полировка", "", 600, 3, false) }.isFailure)
+        assertTrue(runCatching { repo.addService("petrovka", "Полировка", "", 600, 25, false) }.isFailure)
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.addService("arbat", "Полировка", "", 600, 25, false) }.isFailure)
+    }
+
+    @Test fun activateNetworkComputesPriceAndRejectsInvalidCalls() = runBlocking {
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.activateNetwork("Чистый город") }.isFailure)
+        repo.signInDemo(Role.OWNER)
+        val network = repo.activateNetwork(" Чистый город ")
+        assertEquals("owner", network.ownerId)
+        assertEquals("Чистый город", network.name)
+        assertEquals(2, network.washCount)
+        assertEquals(1999 + 999, network.price)
+        assertTrue(network.active)
+        assertEquals(network, data().networks.single())
+        assertTrue(runCatching { repo.activateNetwork("Другая сеть") }.isFailure)
+        assertTrue(runCatching { repo.activateNetwork(" ") }.isFailure)
+        repo.signIn("+79000000008", DemoData.DEMO_PASSWORD)
+        assertTrue(runCatching { repo.activateNetwork("Одна мойка") }.isFailure)
     }
 }

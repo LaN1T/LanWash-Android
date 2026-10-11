@@ -269,27 +269,6 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(cars = remaining.map { if (it.userId == user.id) it.copy(isDefault = it.id == defaultId) else it }) to Unit
     }
 
-    override suspend fun createWash(name: String, address: String, posts: Int, taxId: String): Wash = mutate { data, user ->
-        requireRole(user, Role.OWNER)
-        require(name.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
-        require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
-        require(posts in 1..20) { "Укажите от 1 до 20 постов" }
-        require(isValidTaxId(taxId.trim())) { "Введите ИНН из 10 или 12 цифр с верной контрольной суммой" }
-        val ownerId = user.ownerId ?: user.id
-        val id = newId("wash")
-        val offset = data.washes.count { it.ownerId == ownerId } * 0.001
-        val wash = Wash(id, ownerId, name.trim(), address.trim(), 55.7556 + offset, 37.6002 + offset,
-            posts, posts, 0.0, 0, 0.0, published = false)
-        val application = BusinessApplication(newId("application"), ownerId, id, wash.name, wash.address, taxId.trim(), posts)
-        val services = listOf(
-            Service("$id-basic", id, "Базовая мойка", "Кузов и коврики", 800, 40),
-            Service("$id-complex", id, "Комплексная мойка", "Кузов, салон и воск", 1500, 70),
-            Service("$id-tires", id, "Чернение шин", "Дополнительная услуга", 300, 10, extra = true),
-        )
-        data.copy(washes = data.washes + wash, services = data.services + services, applications = data.applications + application,
-            users = data.users.map { if (it.id == user.id) it.copy(taxId = taxId.trim()) else it }) to wash
-    }
-
     override val submittedApplicationIds: Flow<Set<String>> = settings.submittedApplicationIds
 
     override val favoriteWashIds: Flow<Set<String>> = settings.favoriteWashIds
@@ -298,8 +277,6 @@ class LocalLanWashRepository @Inject constructor(
 
     override suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
         services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>, description: String, coverPath: String?): WashApplication {
-        require(contactName.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
-        require(isValidPhone(phone)) { "Введите российский номер телефона" }
         require(washName.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
         require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
         require(posts in 1..20) { "Укажите от 1 до 20 постов" }
@@ -308,11 +285,20 @@ class LocalLanWashRepository @Inject constructor(
         services.forEach { service ->
             require(service.name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
             require(service.price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
+            require(service.durationMinutes == 0 || service.durationMinutes in 5..480) { "Длительность должна быть от 5 до 480 минут" }
         }
-        val application = transaction { data, _, secrets ->
-            val created = WashApplication(newId("wash-application"), contactName.trim(), normalizePhone(phone), washName.trim(),
-                address.trim(), posts, services.map { WashApplicationService(it.name.trim(), it.price, it.description.trim(), it.extra) },
-                logoPath = logoPath, photoPaths = photoPaths, createdAt = clock.now(), description = description.trim(), coverPath = coverPath)
+        val application = transaction { data, actor, secrets ->
+            val owner = data.users.find { user -> user.id == actor && user.role == Role.OWNER }
+            if (owner == null) {
+                require(contactName.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
+                require(isValidPhone(phone)) { "Введите российский номер телефона" }
+            }
+            val created = WashApplication(newId("wash-application"),
+                contactName = owner?.name ?: contactName.trim(), phone = owner?.phone ?: normalizePhone(phone),
+                washName = washName.trim(), address = address.trim(), posts = posts,
+                services = services.map { WashApplicationService(it.name.trim(), it.price, it.description.trim(), it.extra, it.durationMinutes) },
+                logoPath = logoPath, photoPaths = photoPaths, createdAt = clock.now(), description = description.trim(), coverPath = coverPath,
+                existingOwnerId = owner?.let { it.ownerId ?: it.id })
             Triple(data.copy(washApplications = data.washApplications + created), secrets, created)
         }
         settings.addSubmittedApplication(application.id)
@@ -331,34 +317,54 @@ class LocalLanWashRepository @Inject constructor(
                     if (it.id == id) it.copy(status = ApplicationStatus.REJECTED, rejectionReason = reason.trim()) else it }), secrets, Unit)
             }
             require(latitude != null && longitude != null) { "Поставьте точку мойки на карте" }
-            require(data.users.none { it.phone == application.phone && it.role == Role.OWNER }) { "Владелец с этим телефоном уже зарегистрирован" }
-            val ownerId = newId("owner")
-            val ownerAccount = User(ownerId, application.contactName, application.phone, Role.OWNER, ownerId = ownerId)
+            val existingOwnerId = application.existingOwnerId
+            if (existingOwnerId == null) {
+                require(data.users.none { it.phone == application.phone && it.role == Role.OWNER }) { "Владелец с этим телефоном уже зарегистрирован" }
+            }
+            val newOwnerId = newId("owner")
+            val ownerAccount = if (existingOwnerId == null)
+                User(newOwnerId, application.contactName, application.phone, Role.OWNER, ownerId = newOwnerId) else null
             val washId = newId("wash")
-            val wash = Wash(washId, ownerAccount.id, application.washName, application.address, latitude, longitude,
+            val wash = Wash(washId, existingOwnerId ?: newOwnerId, application.washName, application.address, latitude, longitude,
                 application.posts, application.posts, 0.0, 0, 0.0, published = true, logoPath = application.logoPath,
                 description = application.description, coverPath = application.coverPath)
             val services = application.services.mapIndexed { index, service ->
-                Service("$washId-s$index", washId, service.name, service.description, service.price, if (service.extra) 15 else 40, extra = service.extra)
+                Service("$washId-s$index", washId, service.name, service.description, service.price,
+                    if (service.durationMinutes > 0) service.durationMinutes else if (service.extra) 15 else 40, extra = service.extra)
             }
-            val temporaryPassword = generateTemporaryPassword()
+            val temporaryPassword = if (existingOwnerId == null) generateTemporaryPassword() else ""
             val decided = application.copy(status = ApplicationStatus.APPROVED, latitude = latitude, longitude = longitude, washId = washId,
                 temporaryPassword = temporaryPassword)
             Triple(data.copy(
-                users = data.users + ownerAccount,
+                users = data.users + listOfNotNull(ownerAccount),
                 washes = data.washes + wash,
                 services = data.services + services,
                 washApplications = data.washApplications.map { if (it.id == id) decided else it },
-            ), secrets + PasswordHasher.create(ownerAccount.id, temporaryPassword), Unit)
+            ), secrets + listOfNotNull(ownerAccount?.let { PasswordHasher.create(it.id, temporaryPassword) }), Unit)
         }
     }
 
-    override suspend fun updateService(id: String, price: Int, enabled: Boolean) = mutate { data, user ->
+    override suspend fun addService(washId: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean): Service = mutate { data, user ->
         requireRole(user, Role.OWNER)
-        val service = data.services.find { it.id == id } ?: error("Услуга не найдена")
-        require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
+        requireWash(data, washId)
+        require(mayManageWash(data, user, washId)) { "Нет доступа к этой мойке" }
+        require(name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
+        require(description.trim().length <= 200) { "Описание должно содержать до 200 символов" }
         require(price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
-        data.copy(services = data.services.map { if (it.id == id) it.copy(price = price, enabled = enabled) else it }) to Unit
+        require(durationMinutes in 5..480) { "Длительность должна быть от 5 до 480 минут" }
+        val service = Service("$washId-s${UUID.randomUUID()}", washId, name.trim(), description.trim(), price, durationMinutes, extra = extra)
+        data.copy(services = data.services + service) to service
+    }
+
+    override suspend fun activateNetwork(name: String): WashNetwork = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val ownerId = user.ownerId ?: user.id
+        require(name.trim().length in 2..60) { "Введите название сети от 2 до 60 символов" }
+        require(data.networks.none { it.ownerId == ownerId && it.active }) { "Сеть уже активна" }
+        val washCount = data.washes.count { it.ownerId == ownerId && it.published }
+        require(washCount >= 2) { "Для сети нужны хотя бы две мойки" }
+        val network = WashNetwork(newId("network"), ownerId, name.trim(), 1999 + 999 * (washCount - 1), washCount, clock.now())
+        data.copy(networks = data.networks + network) to network
     }
 
     override suspend fun updateWashProfile(washId: String, description: String, hours: String, coverPath: String?, logoPath: String?) = mutate { data, user ->
@@ -379,15 +385,17 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(washes = data.washes.map { if (it.id == washId) it.copy(coverPath = null) else it }) to Unit
     }
 
-    override suspend fun updateServiceInfo(id: String, name: String, description: String, durationMinutes: Int) = mutate { data, user ->
+    override suspend fun updateServiceInfo(id: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean, enabled: Boolean) = mutate { data, user ->
         requireRole(user, Role.OWNER)
         val service = data.services.find { it.id == id } ?: error("Услуга не найдена")
         require(mayManageWash(data, user, service.washId)) { "Нет доступа к этой мойке" }
         require(name.trim().length in 2..60) { "Название услуги должно содержать от 2 до 60 символов" }
         require(description.trim().length <= 200) { "Описание должно содержать до 200 символов" }
+        require(price in 1..100_000) { "Стоимость должна быть от 1 до 100 000 ₽" }
         require(durationMinutes in 5..480) { "Длительность должна быть от 5 до 480 минут" }
         data.copy(services = data.services.map { if (it.id == id)
-            it.copy(name = name.trim(), description = description.trim(), durationMinutes = durationMinutes) else it }) to Unit
+            it.copy(name = name.trim(), description = description.trim(), price = price, durationMinutes = durationMinutes,
+                extra = extra, enabled = enabled) else it }) to Unit
     }
 
     override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->
@@ -427,22 +435,9 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(employees = data.employees.map { if (it.id == id) it.copy(active = active) else it }) to Unit
     }
 
-    override suspend fun decideApplication(id: String, approve: Boolean, reason: String) = mutate { data, user ->
-        requireRole(user, Role.ADMIN)
-        val application = data.applications.find { it.id == id } ?: error("Заявка не найдена")
-        require(application.status == ApplicationStatus.PENDING) { "Заявка уже рассмотрена" }
-        require(approve || reason.trim().isNotEmpty()) { "Укажите причину отклонения" }
-        data.copy(
-            applications = data.applications.map { if (it.id == id) it.copy(status = if (approve) ApplicationStatus.APPROVED else ApplicationStatus.REJECTED,
-                rejectionReason = if (approve) "" else reason.trim()) else it },
-            washes = data.washes.map { if (it.id == application.washId) it.copy(published = approve) else it },
-        ) to Unit
-    }
-
     override suspend fun setWashPublished(id: String, published: Boolean) = mutate { data, user ->
         requireRole(user, Role.ADMIN)
         requireWash(data, id)
-        require(!published || data.applications.none { it.washId == id && it.status != ApplicationStatus.APPROVED }) { "Сначала одобрите заявку бизнеса" }
         data.copy(washes = data.washes.map { if (it.id == id) it.copy(published = published) else it }) to Unit
     }
 

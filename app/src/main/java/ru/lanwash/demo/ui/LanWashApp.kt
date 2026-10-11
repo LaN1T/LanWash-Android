@@ -43,6 +43,7 @@ import ru.lanwash.demo.ui.theme.LanWashTheme
 import java.io.File
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -144,6 +145,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     val tabs = remember(user.role) { destinations(user.role) }
     val start = when (user.role) { Role.CLIENT -> "map"; Role.OWNER -> "dashboard"; Role.EMPLOYEE -> "employee"; Role.ADMIN -> "applications" }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.reconcileReminders()
@@ -180,14 +182,15 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     val ownerContent: @Composable (OwnerSection) -> Unit = { section ->
         OwnerScreen(snapshot = state, section = section,
             onSection = { next -> if (next == OwnerSection.OVERVIEW) nav.tab("dashboard") else nav.navigate("owner/${next.name}") },
-            onServiceUpdate = { id, price, enabled, success -> vm.action(onSuccess = success) { updateService(id, price, enabled) } },
+            onAddWash = { nav.navigate("owner/addWash") },
+            onAddService = { washId, name, description, price, duration, extra, success -> vm.action(onSuccess = success) { addService(washId, name, description, price, duration, extra) } },
+            onActivateNetwork = { name, success -> vm.action(onSuccess = success) { activateNetwork(name) } },
             onLoyaltyUpdate = { cashback, maxSpend, days, success -> vm.action(onSuccess = success) { updateLoyaltyRules(cashback, maxSpend, days) } },
             onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
-            onCreateWash = { name, address, posts, taxId, success -> vm.action(onSuccess = success) { createWash(name, address, posts, taxId) } },
             onUpdateWashProfile = { washId, description, hours, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, hours, coverPath, logoPath) } },
             onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
-            onUpdateServiceInfo = { id, name, description, duration, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description, duration) } },
+            onUpdateServiceInfo = { id, name, description, price, duration, extra, enabled, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description, price, duration, extra, enabled) } },
             onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, loading = loading, error = error)
     }
     Scaffold(Modifier.fillMaxSize(), snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
@@ -245,13 +248,22 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 composable("owner/{section}") { e ->
                     ownerContent(OwnerSection.entries.find { it.name == e.arguments?.getString("section") } ?: OwnerSection.OVERVIEW)
                 }
+                composable("owner/addWash") {
+                    OwnerAddWashScreen(loading, error, onBack = { nav.popBackStack() },
+                        onSubmit = { name, phone, washName, address, posts, services, logo, photos, description, cover, success ->
+                            vm.action(onSuccess = {
+                                success()
+                                scope.launch { snackbar.showSnackbar(context.getString(R.string.business_application_sent)) }
+                            }) { submitWashApplication(name, phone, washName, address, posts, services, logo, photos, description, cover) }
+                        })
+                }
                 composable("employee") { EmployeeScreen(state, EmployeeSection.BOOKINGS, onSection = { nav.navigate("receipts") }, onScan = { nav.tab("scanner") },
                     onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote); VisitReminder.cancel(context, id) } }, onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } }, loading = loading, error = error) }
                 composable("receipts") { EmployeeScreen(state, EmployeeSection.RECEIPTS, onSection = { nav.popBackStack() }, onScan = { nav.navigate("scanner") },
                         onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote) } }, onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } }, loading = loading, error = error) }
                 composable("scanner") { ScannerScreen(state, { nav.popBackStack() }) { scanCode(it) } }
                 adminRoutes.forEach { (r, section) ->
-                    composable(r) { AdminScreen(state, section, { id, approve, reason, success -> vm.action(onSuccess = success) { decideApplication(id, approve, reason) } },
+                    composable(r) { AdminScreen(state, section,
                         { id, published -> vm.action { setWashPublished(id, published) } }, { vm.action { resolveComplaint(it) } },
                         onDecideWashApplication = { id, approve, reason, latitude, longitude, success ->
                             vm.action(onSuccess = success) { decideWashApplication(id, approve, reason, latitude, longitude) } },

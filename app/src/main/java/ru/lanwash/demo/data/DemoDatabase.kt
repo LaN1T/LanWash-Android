@@ -20,11 +20,11 @@ import androidx.room.RoomDatabase
 @Entity(tableName = "operations") data class OperationRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "wash_applications") data class WashApplicationRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "loyalty_rules") data class RulesRow(@PrimaryKey val id: String, val payload: String)
-@Entity(tableName = "business_applications") data class ApplicationRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "complaints") data class ComplaintRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "employees") data class EmployeeRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "receipt_claims") data class ReceiptRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "subscriptions") data class SubscriptionRow(@PrimaryKey val id: String, val payload: String)
+@Entity(tableName = "wash_networks") data class WashNetworkRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "credentials") data class CredentialRow(@PrimaryKey val userId: String, val salt: String, val hash: String)
 
 @Dao
@@ -39,11 +39,11 @@ abstract class DemoDao {
     @Query("SELECT * FROM operations") abstract suspend fun operations(): List<OperationRow>
     @Query("SELECT * FROM wash_applications") abstract suspend fun washApplications(): List<WashApplicationRow>
     @Query("SELECT * FROM loyalty_rules") abstract suspend fun rules(): List<RulesRow>
-    @Query("SELECT * FROM business_applications") abstract suspend fun applications(): List<ApplicationRow>
     @Query("SELECT * FROM complaints") abstract suspend fun complaints(): List<ComplaintRow>
     @Query("SELECT * FROM employees") abstract suspend fun employees(): List<EmployeeRow>
     @Query("SELECT * FROM receipt_claims") abstract suspend fun receipts(): List<ReceiptRow>
     @Query("SELECT * FROM subscriptions") abstract suspend fun subscriptions(): List<SubscriptionRow>
+    @Query("SELECT * FROM wash_networks") abstract suspend fun washNetworks(): List<WashNetworkRow>
     @Query("SELECT * FROM credentials") abstract suspend fun credentials(): List<CredentialRow>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertUsers(rows: List<UserRow>)
@@ -55,11 +55,11 @@ abstract class DemoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertOperations(rows: List<OperationRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertWashApplications(rows: List<WashApplicationRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertRules(rows: List<RulesRow>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertApplications(rows: List<ApplicationRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertComplaints(rows: List<ComplaintRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertEmployees(rows: List<EmployeeRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertReceipts(rows: List<ReceiptRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertSubscriptions(rows: List<SubscriptionRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertWashNetworks(rows: List<WashNetworkRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertCredentials(rows: List<CredentialRow>)
 
     @Query("DELETE FROM users") abstract suspend fun clearUsers()
@@ -71,20 +71,20 @@ abstract class DemoDao {
     @Query("DELETE FROM operations") abstract suspend fun clearOperations()
     @Query("DELETE FROM wash_applications") abstract suspend fun clearWashApplications()
     @Query("DELETE FROM loyalty_rules") abstract suspend fun clearRules()
-    @Query("DELETE FROM business_applications") abstract suspend fun clearApplications()
     @Query("DELETE FROM complaints") abstract suspend fun clearComplaints()
     @Query("DELETE FROM employees") abstract suspend fun clearEmployees()
     @Query("DELETE FROM receipt_claims") abstract suspend fun clearReceipts()
     @Query("DELETE FROM subscriptions") abstract suspend fun clearSubscriptions()
+    @Query("DELETE FROM wash_networks") abstract suspend fun clearWashNetworks()
     @Query("DELETE FROM credentials") abstract suspend fun clearCredentials()
 }
 
 @Database(
     entities = [UserRow::class, WashRow::class, ServiceRow::class, CarRow::class,
         AppointmentRow::class, BonusLotRow::class, OperationRow::class, WashApplicationRow::class,
-        RulesRow::class, ApplicationRow::class, ComplaintRow::class, EmployeeRow::class,
-        ReceiptRow::class, SubscriptionRow::class, CredentialRow::class],
-    version = 2,
+        RulesRow::class, ComplaintRow::class, EmployeeRow::class,
+        ReceiptRow::class, SubscriptionRow::class, WashNetworkRow::class, CredentialRow::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class DemoDatabase : RoomDatabase() {

@@ -37,7 +37,6 @@ enum class AdminSection { APPLICATIONS, WASHES, COMPLAINTS }
 fun AdminScreen(
     snapshot: AppSnapshot,
     section: AdminSection = AdminSection.APPLICATIONS,
-    onDecideApplication: (String, Boolean, String, () -> Unit) -> Unit,
     onPublish: (String, Boolean) -> Unit,
     onResolve: (String) -> Unit,
     onDecideWashApplication: (String, Boolean, String, Double?, Double?, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
@@ -51,7 +50,7 @@ fun AdminScreen(
             AdminSection.COMPLAINTS -> R.string.business_complaints
         }), subtitle = stringResource(R.string.business_platform_moderation))
         when (section) {
-            AdminSection.APPLICATIONS -> AdminApplications(snapshot, loading, error, onDecideApplication, onDecideWashApplication)
+            AdminSection.APPLICATIONS -> AdminApplications(snapshot, loading, error, onDecideWashApplication)
             AdminSection.WASHES -> AdminWashes(snapshot, loading, onPublish)
             AdminSection.COMPLAINTS -> AdminComplaints(snapshot, loading, onResolve)
         }
@@ -72,14 +71,11 @@ private fun AdminApplications(
     snapshot: AppSnapshot,
     loading: Boolean,
     error: String?,
-    onDecide: (String, Boolean, String, () -> Unit) -> Unit,
     onDecideWash: (String, Boolean, String, Double?, Double?, () -> Unit) -> Unit,
 ) {
-    var rejecting by remember { mutableStateOf<BusinessApplication?>(null) }
     var approvingWash by remember { mutableStateOf<WashApplication?>(null) }
     var rejectingWash by remember { mutableStateOf<WashApplication?>(null) }
     val washApplications = snapshot.washApplications.sortedWith(compareBy<WashApplication> { it.status != ApplicationStatus.PENDING }.thenByDescending { it.createdAt })
-    val applications = snapshot.applications.sortedBy { it.status != ApplicationStatus.PENDING }
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { LwSectionTitle(stringResource(R.string.business_wash_applications_section)) }
         if (washApplications.isEmpty()) item { LwEmpty(stringResource(R.string.business_no_wash_applications)) }
@@ -127,40 +123,6 @@ private fun AdminApplications(
                 }
             }
         }
-        item { LwSectionTitle(stringResource(R.string.business_owner_applications_section)) }
-        item { Text(stringResource(R.string.business_pending_applications, applications.count { it.status == ApplicationStatus.PENDING }), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (applications.isEmpty()) item { LwEmpty(stringResource(R.string.business_no_applications)) }
-        items(applications, key = { it.id }) { application ->
-            LwPanel(Modifier.fillMaxWidth()) {
-                Text(application.businessName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                StatusBadge(application.status)
-                Text(application.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.business_application_tax, application.taxId), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.business_application_type, application.posts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (application.status == ApplicationStatus.PENDING) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onDecide(application.id, true, "") {} }, enabled = !loading, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Text(stringResource(R.string.business_approve)) }
-                        OutlinedButton(onClick = { rejecting = application }, enabled = !loading, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Text(stringResource(R.string.business_reject)) }
-                    }
-                } else if (application.rejectionReason.isNotBlank()) {
-                    Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
-    rejecting?.let { application ->
-        var reason by rememberSaveable(application.id) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { if (!loading) rejecting = null },
-            title = { Text(stringResource(R.string.business_reject_application)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(application.businessName)
-                    if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                    OutlinedTextField(reason, { reason = it }, Modifier.fillMaxWidth(), enabled = !loading, label = { Text(stringResource(R.string.business_rejection_reason)) }, minLines = 2, maxLines = 4)
-                }
-            },
-            confirmButton = { TextButton(onClick = { onDecide(application.id, false, reason.trim()) { rejecting = null } }, enabled = !loading && reason.trim().length >= 3) { Text(stringResource(R.string.business_reject)) } },
-            dismissButton = { TextButton(onClick = { rejecting = null }, enabled = !loading) { Text(stringResource(R.string.business_cancel)) } })
     }
     rejectingWash?.let { application ->
         var reason by rememberSaveable(application.id) { mutableStateOf("") }
@@ -217,8 +179,6 @@ private fun AdminWashes(snapshot: AppSnapshot, loading: Boolean, onPublish: (Str
     LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { Text(stringResource(R.string.business_publication_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(snapshot.washes, key = { it.id }) { wash ->
-            val application = snapshot.applications.find { it.washId == wash.id }
-            val canPublish = application == null || application.status == ApplicationStatus.APPROVED
             LwPanel(Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.LocalCarWash, null, tint = MaterialTheme.colorScheme.primary)
@@ -232,9 +192,8 @@ private fun AdminWashes(snapshot: AppSnapshot, loading: Boolean, onPublish: (Str
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         PublicationBadge(wash.published)
-                        if (!canPublish) Text(stringResource(R.string.business_publication_moderation_required), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(wash.published, { onPublish(wash.id, it) }, enabled = !loading && (canPublish || wash.published))
+                    Switch(wash.published, { onPublish(wash.id, it) }, enabled = !loading)
                 }
             }
         }

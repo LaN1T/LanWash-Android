@@ -20,7 +20,6 @@ interface LanWashRepository {
     suspend fun addCar(brand: String, model: String, plate: String, region: String): Car
     suspend fun setDefaultCar(id: String)
     suspend fun deleteCar(id: String)
-    suspend fun createWash(name: String, address: String, posts: Int, taxId: String = "7700000009"): Wash
     val submittedApplicationIds: Flow<Set<String>>
     suspend fun submitWashApplication(contactName: String, phone: String, washName: String, address: String, posts: Int,
         services: List<WashApplicationService>, logoPath: String?, photoPaths: List<String>,
@@ -28,14 +27,13 @@ interface LanWashRepository {
     suspend fun decideWashApplication(id: String, approve: Boolean, reason: String = "", latitude: Double? = null, longitude: Double? = null)
     suspend fun updateWashProfile(washId: String, description: String, hours: String, coverPath: String?, logoPath: String?)
     suspend fun removeWashCover(washId: String)
-    suspend fun updateServiceInfo(id: String, name: String, description: String, durationMinutes: Int)
+    suspend fun updateServiceInfo(id: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean, enabled: Boolean)
     val favoriteWashIds: Flow<Set<String>>
     suspend fun toggleFavorite(washId: String)
-    suspend fun updateService(id: String, price: Int, enabled: Boolean)
+    suspend fun addService(washId: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean): Service
     suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int)
     suspend fun addEmployee(washId: String, name: String, position: String, phone: String = "", temporaryPassword: String = "LanWash2026!"): Employee
     suspend fun setEmployeeActive(id: String, active: Boolean)
-    suspend fun decideApplication(id: String, approve: Boolean, reason: String = "")
     suspend fun setWashPublished(id: String, published: Boolean)
     suspend fun resolveComplaint(id: String)
     suspend fun decideReceipt(id: String, approve: Boolean)
@@ -43,5 +41,6 @@ interface LanWashRepository {
     suspend fun purchaseSubscription(ownerId: String): Subscription
     /** An empty subscriptionId switches the appointment back to payment at the wash. */
     suspend fun useSubscription(appointmentId: String, subscriptionId: String): Appointment
+    suspend fun activateNetwork(name: String): WashNetwork
     suspend fun exportOperationsCsv(): String
 }
