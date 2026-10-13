@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +74,7 @@ fun WashApplicationForm(
     val services = remember { mutableStateListOf(ServiceInput()) }
     var logoPath by remember { mutableStateOf<String?>(null) }
     var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
+    var coverCropSource by remember { mutableStateOf<android.net.Uri?>(null) }
     var coverPath by remember { mutableStateOf<String?>(null) }
     val photoPaths = remember { mutableStateListOf<String>() }
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -82,7 +84,7 @@ fun WashApplicationForm(
         scope.launch { uris.forEach { uri -> runCatching { photoPaths += copyImageToAppStorage(context, "wash_applications", uri) } } }
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) scope.launch { runCatching { coverPath = copyImageToAppStorage(context, "wash_applications", uri) } }
+        if (uri != null) coverCropSource = uri
     }
     val servicesValid = services.any { service ->
         service.name.trim().isNotEmpty() && service.price.toIntOrNull()?.let { it > 0 } == true &&
@@ -110,19 +112,6 @@ fun WashApplicationForm(
             label = { Text(stringResource(R.string.business_wash_post_count)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
         OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(), enabled = !loading, minLines = 2, maxLines = 5,
             label = { Text(stringResource(R.string.business_apply_description)) }, shape = RoundedCornerShape(14.dp))
-        LwSectionTitle(stringResource(R.string.business_apply_cover))
-        if (coverPath != null) {
-            ApplicationPhoto(coverPath!!, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton({ coverPicker.launch("image/*") }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
-                Icon(Icons.Outlined.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (coverPath == null) R.string.business_apply_cover_add else R.string.business_apply_cover_change))
-            }
-            if (coverPath != null) TextButton(onClick = { coverPath = null }, enabled = !loading) {
-                Text(stringResource(R.string.business_apply_photo_remove))
-            }
-        }
         LwSectionTitle(stringResource(R.string.business_apply_services))
         services.forEachIndexed { index, service ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,13 +124,14 @@ fun WashApplicationForm(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(service.description, { service.description = it.take(120) }, Modifier.weight(1f), enabled = !loading, singleLine = true,
-                    label = { Text(stringResource(R.string.business_apply_service_description)) }, shape = RoundedCornerShape(12.dp))
                 OutlinedTextField(service.duration, { service.duration = it.filter(Char::isDigit).take(3) }, Modifier.width(120.dp), enabled = !loading, singleLine = true,
                     label = { Text(stringResource(R.string.business_service_minutes)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(12.dp))
+                Text(stringResource(R.string.business_apply_service_extra), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(service.extra, { service.extra = !service.extra }, enabled = !loading)
             }
-            FilterChip(selected = service.extra, onClick = { service.extra = !service.extra }, enabled = !loading,
-                label = { Text(stringResource(R.string.business_apply_service_extra)) })
+            OutlinedTextField(service.description, { service.description = it.take(120) }, Modifier.fillMaxWidth(), enabled = !loading,
+                minLines = 2, maxLines = 4, label = { Text(stringResource(R.string.business_apply_service_description)) }, shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default))
         }
         OutlinedButton({ services += ServiceInput() }, Modifier.fillMaxWidth(), enabled = !loading, shape = RoundedCornerShape(12.dp)) {
             Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.business_apply_service_add))
@@ -165,6 +155,19 @@ fun WashApplicationForm(
                 Image(pin.asImageBitmap(), null, Modifier.size(64.dp))
                 Text(stringResource(R.string.business_apply_pin_preview), Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        LwSectionTitle(stringResource(R.string.business_apply_cover))
+        if (coverPath != null) {
+            ApplicationPhoto(coverPath!!, Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(12.dp)))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton({ coverPicker.launch("image/*") }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Outlined.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (coverPath == null) R.string.business_apply_cover_add else R.string.business_apply_cover_change))
+            }
+            if (coverPath != null) TextButton(onClick = { coverPath = null }, enabled = !loading) {
+                Text(stringResource(R.string.business_apply_photo_remove))
             }
         }
         LwSectionTitle(stringResource(R.string.business_apply_photos))
@@ -197,5 +200,8 @@ fun WashApplicationForm(
     }
     cropSource?.let { uri ->
         LogoCropDialog(uri, onDismiss = { cropSource = null }, onDone = { path -> logoPath = path; cropSource = null })
+    }
+    coverCropSource?.let { uri ->
+        LogoCropDialog(uri, wide = true, onDismiss = { coverCropSource = null }, onDone = { path -> coverPath = path; coverCropSource = null })
     }
 }

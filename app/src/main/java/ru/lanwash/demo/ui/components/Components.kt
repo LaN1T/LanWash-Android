@@ -19,6 +19,12 @@ import java.util.Locale
 
 fun money(amount: Int): String = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(amount) + " ₽"
 
+fun durationText(minutes: Int): String = when {
+    minutes < 60 -> "$minutes мин"
+    minutes % 60 == 0 -> "${minutes / 60} ч"
+    else -> "${minutes / 60} ч ${minutes % 60} мин"
+}
+
 @Composable
 fun LwPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = modifier, shape = RoundedCornerShape(16.dp),

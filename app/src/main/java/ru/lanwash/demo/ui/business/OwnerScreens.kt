@@ -364,8 +364,9 @@ private fun ServiceDialog(
                 if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
                     label = { Text(stringResource(R.string.business_apply_service_name)) })
-                OutlinedTextField(description, { description = it.take(200) }, Modifier.fillMaxWidth(), enabled = !loading, singleLine = true,
-                    label = { Text(stringResource(R.string.business_apply_service_description)) })
+                OutlinedTextField(description, { description = it.take(200) }, Modifier.fillMaxWidth(), enabled = !loading,
+                    minLines = 2, maxLines = 4, label = { Text(stringResource(R.string.business_apply_service_description)) },
+                    keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Default))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField(price, { price = it }, stringResource(R.string.business_price_rubles), enabled = !loading)
                 }

@@ -659,10 +659,20 @@ class LocalRepositoryTest {
         }.isFailure)
     }
 
-    @Test fun favoriteTogglesAndPersistsAcrossRestart() = runBlocking {
+    @Test fun favoritesAreIsolatedPerAccountAndPersistAcrossRestart() = runBlocking {
+        repo.toggleFavorite("arbat")
         assertTrue(repo.favoriteWashIds.first().isEmpty())
+        repo.signInDemo(Role.CLIENT)
         repo.toggleFavorite("arbat")
         repo.toggleFavorite("petrovka")
+        assertEquals(setOf("arbat", "petrovka"), repo.favoriteWashIds.first())
+        repo.signInDemo(Role.CLIENT)
+        repo.signOut()
+        repo.signIn("+79000000005", DemoData.DEMO_PASSWORD)
+        assertTrue(repo.favoriteWashIds.first().isEmpty())
+        repo.toggleFavorite("petrovka")
+        assertEquals(setOf("petrovka"), repo.favoriteWashIds.first())
+        repo.signInDemo(Role.CLIENT)
         assertEquals(setOf("arbat", "petrovka"), repo.favoriteWashIds.first())
         repo.toggleFavorite("arbat")
         assertEquals(setOf("petrovka"), repo.favoriteWashIds.first())

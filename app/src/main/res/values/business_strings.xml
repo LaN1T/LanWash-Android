@@ -209,4 +209,5 @@
     <string name="business_network_demo_note">Демо: оплата моделируется, сеть активируется сразу</string>
     <string name="business_network_active">Сеть «%1$s» · %2$d моек</string>
     <string name="business_network_active_subtitle">Сеть «%1$s»</string>
+    <string name="cover_crop_title">Кадрирование шапки</string>
 </resources>

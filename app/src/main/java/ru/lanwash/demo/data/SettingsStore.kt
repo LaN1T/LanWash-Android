@@ -10,6 +10,7 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -34,20 +35,29 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     internal suspend fun addSubmittedApplication(id: String) {
         store.edit { preferences -> preferences[submittedApplicationsKey] = preferences[submittedApplicationsKey].orEmpty() + id }
     }
-    private val favoriteWashesKey = stringSetPreferencesKey("favorite_wash_ids")
-    internal val favoriteWashIds = store.data.catch { error ->
-        if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
-    }.map { preferences -> preferences[favoriteWashesKey].orEmpty() }
-    internal suspend fun toggleFavorite(id: String) {
-        store.edit { preferences ->
-            val current = preferences[favoriteWashesKey].orEmpty()
-            preferences[favoriteWashesKey] = if (id in current) current - id else current + id
-        }
-    }
     internal val settings = store.data.catch { error ->
         if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
     }.map { preferences ->
         AppSettings(preferences[userKey], runCatching { ThemeMode.valueOf(preferences[themeKey].orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
+    }
+
+    private fun favoriteWashesKey(userId: String) = stringSetPreferencesKey("favorite_wash_ids_$userId")
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val favoriteWashIds = settings.flatMapLatest { current ->
+        store.data.catch { error ->
+            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+        }.map { preferences ->
+            val userId = current.userId
+            if (userId == null) emptySet() else preferences[favoriteWashesKey(userId)].orEmpty()
+        }
+    }
+    internal suspend fun toggleFavorite(id: String) {
+        val userId = settings.first().userId ?: return
+        val key = favoriteWashesKey(userId)
+        store.edit { preferences ->
+            val current = preferences[key].orEmpty()
+            preferences[key] = if (id in current) current - id else current + id
+        }
     }
 
     internal suspend fun setUser(id: String?) {

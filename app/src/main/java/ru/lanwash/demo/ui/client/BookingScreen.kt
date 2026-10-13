@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.ui.components.durationText
 import ru.lanwash.demo.ui.components.rememberAppNow
 import java.text.NumberFormat
 import java.time.Instant
@@ -123,7 +124,7 @@ fun BookingScreen(
                                 RadioButton(selected = service.id == serviceId, onClick = { serviceId = service.id })
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(service.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(stringResource(R.string.client_minutes, service.durationMinutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(durationText(service.durationMinutes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (service.description.isNotBlank()) Text(service.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Text(stringResource(R.string.client_money, clientMoney(service.price)), style = MaterialTheme.typography.titleSmall)

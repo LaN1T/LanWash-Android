@@ -44,8 +44,9 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
             val cover = rememberWashLogo(wash.coverPath)
             Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                 if (cover != null) Image(cover.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (logo != null) Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
-                    Image(logo.asImageBitmap(), wash.name, Modifier.size(if (cover != null) 72.dp else 110.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                if (logo != null) Surface(color = Color.White, shape = RoundedCornerShape(16.dp),
+                    modifier = if (cover != null) Modifier.align(Alignment.BottomStart).padding(12.dp) else Modifier) {
+                    Image(logo.asImageBitmap(), wash.name, Modifier.size(if (cover != null) 56.dp else 110.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
                 }
                 else if (cover == null) Image(painterResource(R.drawable.lw_logo_white), null, Modifier.size(98.dp), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
             }
@@ -71,7 +72,7 @@ fun WashScreen(snapshot: AppSnapshot, washId: String, onBack: () -> Unit, onBook
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(service.name, style = MaterialTheme.typography.titleMedium)
-                                Text(stringResource(R.string.wash_duration, service.durationMinutes, service.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(listOf(durationText(service.durationMinutes), service.description).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text(money(service.price), style = MaterialTheme.typography.titleMedium)
                         }

@@ -53,22 +53,23 @@ private fun decodeLogoSource(context: Context, uri: Uri): Bitmap? {
     return orientReceiptBitmap(decoded, orientation).also { if (it !== decoded) decoded.recycle() }
 }
 
-/** Mirrors the on-screen transform: offsets are fractions of the crop box side. */
-internal fun renderLogoCrop(source: Bitmap, zoom: Float, fractionX: Float, fractionY: Float, out: Int): Bitmap {
-    val result = Bitmap.createBitmap(out, out, Bitmap.Config.ARGB_8888)
+/** Mirrors the on-screen transform: offsets are fractions of the crop box dimensions. */
+internal fun renderLogoCrop(source: Bitmap, zoom: Float, fractionX: Float, fractionY: Float, outWidth: Int, outHeight: Int = outWidth): Bitmap {
+    val result = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(result)
     canvas.drawColor(android.graphics.Color.WHITE)
-    val total = maxOf(out.toFloat() / source.width, out.toFloat() / source.height) * zoom
+    val total = maxOf(outWidth.toFloat() / source.width, outHeight.toFloat() / source.height) * zoom
     val width = source.width * total
     val height = source.height * total
-    val left = (out - width) / 2 + fractionX * out
-    val top = (out - height) / 2 + fractionY * out
+    val left = (outWidth - width) / 2 + fractionX * outWidth
+    val top = (outHeight - height) / 2 + fractionY * outHeight
     canvas.drawBitmap(source, null, RectF(left, top, left + width, top + height), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     return result
 }
 
+/** Square editor for the logo, wide 16:9 editor for the cover photo. */
 @Composable
-fun LogoCropDialog(source: Uri, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+fun LogoCropDialog(source: Uri, wide: Boolean = false, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bitmap by produceState<Bitmap?>(null, source) {
@@ -79,45 +80,54 @@ fun LogoCropDialog(source: Uri, onDismiss: () -> Unit, onDone: (String) -> Unit)
     var fractionY by rememberSaveable { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
-    val boxPx = with(LocalDensity.current) { 280.dp.toPx() }
+    val boxWidthPx = with(LocalDensity.current) { 280.dp.toPx() }
+    val boxHeightPx = boxWidthPx / (if (wide) 16f / 9f else 1f)
     Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(stringResource(R.string.logo_crop_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (wide) R.string.cover_crop_title else R.string.logo_crop_title), style = MaterialTheme.typography.titleMedium)
                 val image = bitmap
                 if (image == null) Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else {
-                    val boxDp = 280.dp
-                    val base = maxOf(boxPx / image.width, boxPx / image.height)
+                    val base = maxOf(boxWidthPx / image.width, boxHeightPx / image.height)
                     val total = base * zoom
-                    val maxFractionX = ((image.width * total - boxPx) / 2).coerceAtLeast(0f) / boxPx
-                    val maxFractionY = ((image.height * total - boxPx) / 2).coerceAtLeast(0f) / boxPx
-                    Box(Modifier.size(boxDp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    val maxFractionX = ((image.width * total - boxWidthPx) / 2).coerceAtLeast(0f) / boxWidthPx
+                    val maxFractionY = ((image.height * total - boxHeightPx) / 2).coerceAtLeast(0f) / boxHeightPx
+                    Box(Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9f else 1f).clip(RoundedCornerShape(16.dp)).background(Color.White)
                         .pointerInput(image) {
                             detectTransformGestures { _, pan, gestureZoom, _ ->
                                 zoom = (zoom * gestureZoom).coerceIn(1f, 6f)
-                                val baseScale = maxOf(boxPx / image.width, boxPx / image.height)
-                                val current = baseScale * zoom
-                                val maxX = ((image.width * current - boxPx) / 2).coerceAtLeast(0f)
-                                val maxY = ((image.height * current - boxPx) / 2).coerceAtLeast(0f)
-                                fractionX = ((fractionX * boxPx + pan.x).coerceIn(-maxX, maxX)) / boxPx
-                                fractionY = ((fractionY * boxPx + pan.y).coerceIn(-maxY, maxY)) / boxPx
+                                val current = maxOf(boxWidthPx / image.width, boxHeightPx / image.height) * zoom
+                                val maxX = ((image.width * current - boxWidthPx) / 2).coerceAtLeast(0f)
+                                val maxY = ((image.height * current - boxHeightPx) / 2).coerceAtLeast(0f)
+                                fractionX = ((fractionX * boxWidthPx + pan.x).coerceIn(-maxX, maxX)) / boxWidthPx
+                                fractionY = ((fractionY * boxHeightPx + pan.y).coerceIn(-maxY, maxY)) / boxHeightPx
                             }
                         }) {
                         Image(image.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer {
                             scaleX = total; scaleY = total
-                            translationX = fractionX.coerceIn(-maxFractionX, maxFractionX) * boxPx
-                            translationY = fractionY.coerceIn(-maxFractionY, maxFractionY) * boxPx
+                            translationX = fractionX.coerceIn(-maxFractionX, maxFractionX) * boxWidthPx
+                            translationY = fractionY.coerceIn(-maxFractionY, maxFractionY) * boxHeightPx
                         }, contentScale = ContentScale.None)
                     }
-                    val preview = remember(image, zoom, fractionX, fractionY) {
-                        renderLogoCrop(image, zoom, fractionX.coerceIn(-maxFractionX, maxFractionX), fractionY.coerceIn(-maxFractionY, maxFractionY), 128)
-                    }
                     Text(stringResource(R.string.logo_crop_result), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(remember(preview) { washLogoPin(preview, 64, density) }.asImageBitmap(), null, Modifier.size(64.dp))
-                        Surface(color = Color.White, shape = RoundedCornerShape(12.dp)) {
-                            Image(preview.asImageBitmap(), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                    if (wide) {
+                        val preview = remember(image, zoom, fractionX, fractionY) {
+                            renderLogoCrop(image, zoom, fractionX.coerceIn(-maxFractionX, maxFractionX),
+                                fractionY.coerceIn(-maxFractionY, maxFractionY), 256, 144)
+                        }
+                        Image(preview.asImageBitmap(), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop)
+                    } else {
+                        val preview = remember(image, zoom, fractionX, fractionY) {
+                            renderLogoCrop(image, zoom, fractionX.coerceIn(-maxFractionX, maxFractionX),
+                                fractionY.coerceIn(-maxFractionY, maxFractionY), 128)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Image(remember(preview) { washLogoPin(preview, 64, density) }.asImageBitmap(), null, Modifier.size(64.dp))
+                            Surface(color = Color.White, shape = RoundedCornerShape(12.dp)) {
+                                Image(preview.asImageBitmap(), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                            }
                         }
                     }
                 }
@@ -131,14 +141,14 @@ fun LogoCropDialog(source: Uri, onDismiss: () -> Unit, onDone: (String) -> Unit)
                                 val directory = File(context.filesDir, "wash_applications")
                                 check(directory.isDirectory || directory.mkdirs()) { "Не удалось создать папку для фотографии" }
                                 val target = File(directory, "${UUID.randomUUID()}.png")
-                                val baseScale = maxOf(boxPx / image.width, boxPx / image.height)
-                                val current = baseScale * zoom
-                                val clampedX = (fractionX * boxPx).coerceIn(-((image.width * current - boxPx) / 2).coerceAtLeast(0f),
-                                    ((image.width * current - boxPx) / 2).coerceAtLeast(0f)) / boxPx
-                                val clampedY = (fractionY * boxPx).coerceIn(-((image.height * current - boxPx) / 2).coerceAtLeast(0f),
-                                    ((image.height * current - boxPx) / 2).coerceAtLeast(0f)) / boxPx
+                                val current = maxOf(boxWidthPx / image.width, boxHeightPx / image.height) * zoom
+                                val clampedX = (fractionX * boxWidthPx).coerceIn(-((image.width * current - boxWidthPx) / 2).coerceAtLeast(0f),
+                                    ((image.width * current - boxWidthPx) / 2).coerceAtLeast(0f)) / boxWidthPx
+                                val clampedY = (fractionY * boxHeightPx).coerceIn(-((image.height * current - boxHeightPx) / 2).coerceAtLeast(0f),
+                                    ((image.height * current - boxHeightPx) / 2).coerceAtLeast(0f)) / boxHeightPx
                                 target.outputStream().use {
-                                    renderLogoCrop(image, zoom, clampedX, clampedY, 512).compress(Bitmap.CompressFormat.PNG, 100, it)
+                                    renderLogoCrop(image, zoom, clampedX, clampedY, if (wide) 1024 else 512, if (wide) 576 else 512)
+                                        .compress(Bitmap.CompressFormat.PNG, 100, it)
                                 }
                                 target.absolutePath
                             }
