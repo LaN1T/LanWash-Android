@@ -1,23 +1,30 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package ru.lanwash.demo.ui.map
 
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,11 +32,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
@@ -38,26 +47,52 @@ import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.components.*
 import ru.lanwash.demo.ui.theme.extendedColors
+import ru.lanwash.demo.ui.theme.isAppInDarkTheme
+
+private enum class WashFilter(val label: Int) {
+    ALL(R.string.map_filter_all), NEAR(R.string.map_filter_near), FREE(R.string.ui_filter_free_now),
+    CASHBACK(R.string.map_filter_cashback), FAVORITE(R.string.ui_filter_favorites)
+}
 
 @Composable
-fun MapScreen(snapshot: AppSnapshot, favoriteWashIds: Set<String> = emptySet(),
-    onWash: (String) -> Unit, onBook: (String) -> Unit, onToggleFavorite: (String) -> Unit = {}) {
+fun MapScreen(
+    snapshot: AppSnapshot,
+    favoriteWashIds: Set<String> = emptySet(),
+    onWash: (String) -> Unit,
+    onBook: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit = {},
+    onQr: (String) -> Unit = {},
+    onVisits: () -> Unit = {},
+) {
     val now = rememberAppNow()
+    val mapAvailable = BuildConfig.MAPKIT_API_KEY.isNotBlank()
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableIntStateOf(0) }
-    var listMode by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(WashFilter.ALL) }
+    var listMode by rememberSaveable { mutableStateOf(!mapAvailable) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val visible = remember(snapshot, now, query, filter) {
-        snapshot.washes.map { it.copy(freePosts = snapshot.freePosts(it, now)) }.filter {
-            it.published && (query.isBlank() || (it.name + " " + it.address).contains(query, true)) &&
-                when (filter) { 1 -> it.distanceKm <= 1.5; 2 -> it.freePosts > 0; 3 -> snapshot.rulesFor(it.ownerId).cashbackPercent > 0; else -> true }
-        }
+    val minute = now / 60_000
+    val visible = remember(snapshot, minute, query, filter, favoriteWashIds) {
+        snapshot.washes.asSequence().filter { it.published }
+            .map { it.copy(freePosts = snapshot.freePosts(it, now)) }
+            .filter { query.isBlank() || (it.name + " " + it.address).contains(query.trim(), true) }
+            .filter {
+                when (filter) {
+                    WashFilter.ALL -> true
+                    WashFilter.NEAR -> washDistanceKm(it) <= 1.5
+                    WashFilter.FREE -> it.freePosts > 0
+                    WashFilter.CASHBACK -> snapshot.rulesFor(it.ownerId).cashbackPercent > 0
+                    WashFilter.FAVORITE -> it.id in favoriteWashIds
+                }
+            }.sortedBy { washDistanceKm(it) }.toList()
     }
     val selected = visible.find { it.id == selectedId }
+    val upcoming = remember(snapshot, minute) {
+        val user = snapshot.currentUserId
+        snapshot.appointments.filter { it.userId == user && it.isReservationActive(now) }.minByOrNull { it.startAt }
+    }
     val context = LocalContext.current
     val viewport = rememberSaveable(saver = MapViewport.Saver) { MapViewport() }
     val controller = remember { WashMapController() }
-    val mapAvailable = BuildConfig.MAPKIT_API_KEY.isNotBlank()
     var locationGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -96,132 +131,157 @@ fun MapScreen(snapshot: AppSnapshot, favoriteWashIds: Set<String> = emptySet(),
         val wash = selected ?: return@LaunchedEffect
         controller.moveTo(wash.latitude, wash.longitude, WASH_ZOOM)
     }
-    val nightMode = snapshot.themeMode == ThemeMode.DARK || (snapshot.themeMode == ThemeMode.SYSTEM && isSystemInDarkTheme())
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.map_title), style = MaterialTheme.typography.headlineSmall)
-                    Text(pluralStringResource(R.plurals.map_count, visible.size, visible.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val nightMode = isAppInDarkTheme(snapshot.themeMode)
+
+    Box(Modifier.fillMaxSize()) {
+        if (listMode || !mapAvailable) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 140.dp + if (upcoming != null) 72.dp else 0.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.ui_wash_count, visible.size, plural(visible.size, "мойка", "мойки", "моек")), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        if (mapAvailable) TextButton({ listMode = false }) {
+                            Icon(Icons.Rounded.Map, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.map_view))
+                        }
+                    }
                 }
-                IconButton({ listMode = !listMode }) { Icon(if (listMode) Icons.Outlined.Map else Icons.AutoMirrored.Outlined.List,
-                    stringResource(if (listMode) R.string.map_view else R.string.map_list)) }
-            }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(stringResource(R.string.map_search)) },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(R.string.map_filter_all, R.string.map_filter_near, R.string.map_filter_free, R.string.map_filter_cashback).forEachIndexed { i, label ->
-                    FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(stringResource(label)) })
+                if (!mapAvailable) item { LwNote(stringResource(R.string.ui_map_unavailable), tone = Tone.NEUTRAL, icon = Icons.Rounded.Info) }
+                if (visible.isEmpty()) item {
+                    LwEmptyState(Icons.Rounded.SearchOff, stringResource(R.string.map_no_results), body = stringResource(R.string.ui_map_empty_body),
+                        action = stringResource(R.string.map_clear), onAction = { query = ""; filter = WashFilter.ALL })
                 }
-            }
-        }
-        if (visible.isEmpty()) LwEmpty(stringResource(R.string.map_no_results), stringResource(R.string.map_clear)) { query = ""; filter = 0 }
-        else if (listMode) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(visible, key = { it.id }) { wash -> WashPreview(wash, snapshot.rulesFor(wash.ownerId), distanceLabel(washDistanceKm(wash)), wash.id in favoriteWashIds, { onToggleFavorite(wash.id) }, { onWash(wash.id) }, { onBook(wash.id) }) }
-        } else if (!mapAvailable) Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-            LwPanel(Modifier.fillMaxWidth()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Outlined.Map, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(R.string.map_unavailable_title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    Text(stringResource(R.string.map_unavailable_text), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    LwPrimaryButton(stringResource(R.string.map_open_list), { listMode = true }, Modifier.fillMaxWidth())
+                items(visible, key = { it.id }) { wash ->
+                    WashCard(wash, snapshot.rulesFor(wash.ownerId), wash.id in favoriteWashIds, { onToggleFavorite(wash.id) }, { onWash(wash.id) }, { onBook(wash.id) })
                 }
             }
-        } else Box(Modifier.weight(1f).clipToBounds()) {
+        } else {
             WashMap(
-                markers = markers,
-                viewport = viewport,
-                controller = controller,
-                nightMode = nightMode,
+                markers = markers, viewport = viewport, controller = controller, nightMode = nightMode,
                 showUserLocation = locationGranted,
                 onMarkerClick = { id -> selectedId = if (selectedId == id) null else id },
                 onMapClick = { selectedId = null },
                 modifier = Modifier.fillMaxSize().clipToBounds(),
             )
-            Column(Modifier.align(Alignment.TopEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapControl(Icons.Outlined.Add, R.string.map_zoom_in) { controller.zoomIn() }
-                MapControl(Icons.Outlined.Remove, R.string.map_zoom_out) { controller.zoomOut() }
-                MapControl(Icons.Outlined.MyLocation, R.string.map_location) {
+            Column(Modifier.align(Alignment.CenterEnd).padding(end = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MapControl(Icons.Rounded.Add, R.string.map_zoom_in) { controller.zoomIn() }
+                MapControl(Icons.Rounded.Remove, R.string.map_zoom_out) { controller.zoomOut() }
+                MapControl(Icons.Rounded.MyLocation, R.string.map_location) {
                     if (locationGranted) controller.moveToUserLocation()
                     else controller.moveTo(MOSCOW_LATITUDE, MOSCOW_LONGITUDE, DEFAULT_ZOOM.toFloat())
                 }
             }
-            if (selected != null) Column(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
-                WashPreview(selected, snapshot.rulesFor(selected.ownerId), distanceLabel(washDistanceKm(selected)), selected.id in favoriteWashIds, { onToggleFavorite(selected.id) }, { onWash(selected.id) }, { onBook(selected.id) })
+            Column(Modifier.align(Alignment.BottomCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedVisibility(selected != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                    selected?.let { wash ->
+                        WashCard(wash, snapshot.rulesFor(wash.ownerId), wash.id in favoriteWashIds, { onToggleFavorite(wash.id) }, { onWash(wash.id) }, { onBook(wash.id) }, floating = true)
+                    }
+                }
+                if (selected == null) Surface(onClick = { listMode = true }, shape = CircleShape, color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 8.dp, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.List, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.ui_wash_count_list, visible.size, plural(visible.size, "мойка", "мойки", "моек")), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
-    }
-}
 
-@Composable private fun MapControl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, click: () -> Unit) {
-    Surface(onClick = click, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, stringResource(label), Modifier.size(22.dp)) }
-    }
-}
-@Composable private fun WashLogoBox(wash: Wash) {
-    val logo = rememberWashLogo(wash.logoPath)
-    Surface(color = if (logo != null) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            if (logo != null) Image(logo.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            else Icon(Icons.Outlined.WaterDrop, null, tint = MaterialTheme.colorScheme.primary)
+        // Верхний слой: поиск, фильтры и ближайшая запись — одинаково над картой и над списком.
+        Column(Modifier.fillMaxWidth().background(if (listMode || !mapAvailable) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SearchPill(query, { query = it }, Modifier.weight(1f))
+                LwIconButton(Icons.Rounded.QrCode2, stringResource(R.string.client_qr_personal), { onQr("personal") }, size = 52.dp,
+                    container = MaterialTheme.colorScheme.surface, tint = MaterialTheme.colorScheme.primary)
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WashFilter.entries.forEach { option ->
+                    LwChip(stringResource(option.label), filter == option, { filter = option; selectedId = null },
+                        icon = if (option == WashFilter.FAVORITE) Icons.Rounded.Favorite else null)
+                }
+            }
+            if (upcoming != null) UpcomingStrip(snapshot, upcoming, onVisits, { onQr(upcoming.id) })
         }
     }
 }
 
-@Composable private fun WashPreview(wash: Wash, rules: LoyaltyRules, distance: String, favorite: Boolean, onFavorite: () -> Unit, onDetails: () -> Unit, onBook: () -> Unit) {
-    val context = LocalContext.current
-    var shareMenu by remember { mutableStateOf(false) }
-    fun openMaps(uri: String, fallback: String) {
-        val intent = runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))) }
-        if (intent.isFailure) runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(fallback))) }
+@Composable
+private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier.height(52.dp), shape = CircleShape, color = cs.surface, shadowElevation = 6.dp) {
+        Row(Modifier.padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) Text(stringResource(R.string.map_search), style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, maxLines = 1)
+                BasicTextField(query, onQuery, Modifier.fillMaxWidth(), singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                    cursorBrush = SolidColor(cs.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
+            }
+            if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.map_clear)) }
+        }
     }
-    LwPanel(Modifier.fillMaxWidth().clickable(onClick = onDetails)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            WashLogoBox(wash)
+}
+
+@Composable
+private fun UpcomingStrip(snapshot: AppSnapshot, appointment: Appointment, onOpen: () -> Unit, onQr: () -> Unit) {
+    val wash = snapshot.washes.find { it.id == appointment.washId }
+    Surface(onClick = onOpen, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+        Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LwIconTile(Icons.Rounded.EventAvailable, size = 40.dp)
             Column(Modifier.weight(1f)) {
-                Text(wash.name, style = MaterialTheme.typography.titleMedium)
-                Text(distance, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(relativeDayTime(appointment.startAt) + " · " + (wash?.name?.substringAfter("·")?.trim() ?: ""),
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(appointment.carTitle.ifBlank { stringResource(R.string.ui_your_booking) }, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("★ ${wash.rating}", style = MaterialTheme.typography.labelLarge)
-            Column {
-                IconButton(onClick = onFavorite, modifier = Modifier.size(32.dp)) {
-                    Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, stringResource(R.string.map_favorite),
-                        Modifier.size(20.dp), tint = if (favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            LwButton(stringResource(R.string.ui_qr_short), onQr, style = LwButtonStyle.SECONDARY, height = 44.dp, icon = Icons.Rounded.QrCode2)
+        }
+    }
+}
+
+@Composable
+private fun MapControl(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Int, click: () -> Unit) {
+    Surface(onClick = click, shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Icon(icon, stringResource(label), Modifier.size(22.dp)) }
+    }
+}
+
+@Composable
+internal fun WashLogo(wash: Wash, size: androidx.compose.ui.unit.Dp = 52.dp) {
+    val logo = rememberWashLogo(wash.logoPath)
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .32f)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        if (logo != null) Image(logo.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text(wash.name.trim().take(1).uppercase(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun WashCard(wash: Wash, rules: LoyaltyRules, favorite: Boolean, onFavorite: () -> Unit, onDetails: () -> Unit, onBook: () -> Unit, floating: Boolean = false) {
+    Surface(onClick = onDetails, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surface,
+        shadowElevation = if (floating) 10.dp else 0.dp) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WashLogo(wash)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(wash.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(distanceLabel(washDistanceKm(wash)), wash.address.removePrefix("Москва, "))
+                        .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box {
-                    IconButton({ shareMenu = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.Share, stringResource(R.string.map_share), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.map_route_yandex)) }, onClick = {
-                            shareMenu = false
-                            openMaps("yandexmaps://maps.yandex.ru/?rtext=~${wash.latitude},${wash.longitude}",
-                                "https://yandex.ru/maps/?rtext=~${wash.latitude},${wash.longitude}")
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.map_open_yandex)) }, onClick = {
-                            shareMenu = false
-                            openMaps("yandexmaps://maps.yandex.ru/?pt=${wash.longitude},${wash.latitude}&z=17",
-                                "https://yandex.ru/maps/?pt=${wash.longitude},${wash.latitude}&z=17")
-                        })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.map_send_link)) }, onClick = {
-                            shareMenu = false
-                            val text = "${wash.name}\n${wash.address}\nhttps://yandex.ru/maps/?pt=${wash.longitude},${wash.latitude}&z=17"
-                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(android.content.Intent.EXTRA_TEXT, text)
-                            }
-                            runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
-                        })
-                    }
+                IconButton(onFavorite) {
+                    Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.map_favorite),
+                        tint = if (favorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LwStatus(stringResource(R.string.ui_free_posts, wash.freePosts, wash.posts), if (wash.freePosts > 0) Tone.SUCCESS else Tone.NEUTRAL)
+                if (wash.reviewCount > 0) LwStatus("%.1f".format(java.util.Locale.forLanguageTag("ru-RU"), wash.rating), Tone.NEUTRAL, icon = Icons.Rounded.Star)
+                if (rules.cashbackPercent > 0) LwStatus(stringResource(R.string.map_cashback, rules.cashbackPercent), Tone.BRAND, icon = Icons.Rounded.Redeem)
+                if (wash.hours.contains("руглосуточно")) LwStatus("24/7", Tone.NEUTRAL, icon = Icons.Rounded.Schedule)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LwButton(stringResource(R.string.book_wash), onBook, Modifier.weight(1f), height = 50.dp)
+                LwButton(stringResource(R.string.ui_details), onDetails, style = LwButtonStyle.SECONDARY, height = 50.dp)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LwBadge(stringResource(R.string.map_posts, wash.freePosts, wash.posts), MaterialTheme.extendedColors.success)
-            LwBadge(stringResource(R.string.map_cashback, rules.cashbackPercent))
-        }
-        LwPrimaryButton(stringResource(R.string.book_wash), onBook, Modifier.fillMaxWidth())
     }
 }

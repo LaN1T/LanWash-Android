@@ -37,4 +37,4 @@ fun washDistanceKm(wash: Wash): Double {
 
 @Composable
 fun distanceLabel(km: Double): String =
-    stringResource(if (km < 10) R.string.map_distance else R.string.map_distance_far, km)
+    String.format(java.util.Locale.forLanguageTag("ru-RU"), stringResource(if (km < 10) R.string.map_distance else R.string.map_distance_far), km)

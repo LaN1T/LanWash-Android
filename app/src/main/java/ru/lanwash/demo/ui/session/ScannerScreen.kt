@@ -10,12 +10,14 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,10 +26,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -42,26 +47,50 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 fun ScannerScreen(snapshot: AppSnapshot, onBack: () -> Unit, onCode: (String) -> Unit) {
     val context = LocalContext.current
-    var permitted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    val owner = LocalLifecycleOwner.current
+    fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var permitted by remember { mutableStateOf(granted()) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
+    // Разрешение могли выдать в системных настройках — перепроверяем при возврате на экран.
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) permitted = granted() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) { if (!permitted) permission.launch(Manifest.permission.CAMERA) }
     var code by remember { mutableStateOf("") }
-    Scaffold(topBar = { LwTopBar(stringResource(R.string.scanner_title), onBack) }) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text(stringResource(R.string.scanner_instruction), style = MaterialTheme.typography.bodyMedium)
-            if (permitted) CameraScanner(Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(18.dp)), onCode)
-            else Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().height(230.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(Icons.Outlined.QrCodeScanner, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(18.dp)); LwPrimaryButton(stringResource(R.string.scanner_camera), { permission.launch(Manifest.permission.CAMERA) })
+    val user = snapshot.currentUser
+    val demo = AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty())
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
+        if (permitted) CameraScanner(Modifier.fillMaxSize(), onCode)
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LwIconButton(Icons.Rounded.Close, stringResource(R.string.close), onBack, container = Color.White.copy(alpha = .16f), tint = Color.White)
+                Text(stringResource(R.string.ui_scanner_title), style = MaterialTheme.typography.titleLarge, color = Color.White)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Box(Modifier.size(250.dp).border(4.dp, Color.White.copy(alpha = .92f), RoundedCornerShape(36.dp)), contentAlignment = Alignment.Center) {
+                        if (!permitted) Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(72.dp), tint = Color.White.copy(alpha = .7f))
+                    }
+                    Text(stringResource(R.string.ui_scanner_hint), Modifier.padding(horizontal = 32.dp), style = MaterialTheme.typography.titleMedium,
+                        color = Color.White, textAlign = TextAlign.Center)
+                    if (!permitted) LwButton(stringResource(R.string.scanner_camera), { permission.launch(Manifest.permission.CAMERA) }, style = LwButtonStyle.ON_HERO,
+                        icon = Icons.Rounded.PhotoCamera)
                 }
             }
-            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.scanner_enter_code)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
-            LwPrimaryButton(stringResource(R.string.scanner_scan), { onCode(code.trim()) }, Modifier.fillMaxWidth(), enabled = code.isNotBlank())
-            HorizontalDivider()
-            Text(stringResource(R.string.session_demo), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val user = snapshot.currentUser
-            val appointment = AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty())
-            if (appointment != null) OutlinedButton({ onCode("lanwash:booking:${appointment.id}") }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.scanner_demo_client)) }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.ui_scanner_manual), style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LwTextField(code, { code = it }, stringResource(R.string.scanner_enter_code), Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+                        LwButton(stringResource(R.string.ui_find), { onCode(code.trim()) }, enabled = code.isNotBlank(), height = 56.dp)
+                    }
+                    if (demo != null) LwButton(stringResource(R.string.scanner_demo_client), { onCode("lanwash:booking:${demo.id}") }, Modifier.fillMaxWidth(),
+                        LwButtonStyle.SECONDARY, icon = Icons.Rounded.QrCode2, height = 48.dp)
+                }
+            }
         }
     }
 }
@@ -71,7 +100,7 @@ fun ScannerScreen(snapshot: AppSnapshot, onBack: () -> Unit, onCode: (String) ->
 private fun CameraScanner(modifier: Modifier, onCode: (String) -> Unit) {
     val context = LocalContext.current; val owner = LocalLifecycleOwner.current
     val currentCallback by rememberUpdatedState(onCode)
-    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     DisposableEffect(owner) {
         val executor = Executors.newSingleThreadExecutor()
         val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())

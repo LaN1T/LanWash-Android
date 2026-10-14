@@ -1,19 +1,16 @@
 package ru.lanwash.demo.ui.client
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.ui.components.*
 import ru.lanwash.demo.ui.theme.extendedColors
 
 private enum class PlateField { NONE, PLATE, REGION }
@@ -57,110 +55,118 @@ fun GarageScreen(
     var plateField by rememberSaveable { mutableStateOf(PlateField.NONE) }
     var customBrand by rememberSaveable { mutableStateOf(false) }
     var customModel by rememberSaveable { mutableStateOf(false) }
-    var brandDialog by rememberSaveable { mutableStateOf(false) }
-    var modelDialog by rememberSaveable { mutableStateOf(false) }
+    var brandSheet by rememberSaveable { mutableStateOf(false) }
+    var modelSheet by rememberSaveable { mutableStateOf(false) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = adding && !loading) { adding = false; plateField = PlateField.NONE }
+    val missing = buildList {
+        if (brand.trim().length !in 2..50) add(stringResource(R.string.ui_missing_brand))
+        if (model.trim().length !in 2..50) add(stringResource(R.string.ui_missing_model))
+        if (!isValidPlate(plate) || !isValidRegion(region)) add(stringResource(R.string.ui_missing_plate))
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (adding) { adding = false; plateField = PlateField.NONE } else onBack() }, enabled = !loading) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.client_back)) }
-            Column {
-                Text(stringResource(if (adding) R.string.client_add_car else R.string.client_garage), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (!adding) Text(stringResource(R.string.client_garage_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        LwHeader(stringResource(if (adding) R.string.client_add_car else R.string.client_garage),
+            subtitle = if (adding) null else stringResource(R.string.client_garage_subtitle),
+            onBack = { if (adding) { adding = false; plateField = PlateField.NONE } else onBack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            LwErrorText(error)
             if (adding) {
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.client_brand), style = MaterialTheme.typography.labelLarge)
-                if (customBrand) {
-                    OutlinedTextField(brand, { brand = it; model = "" }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text(stringResource(R.string.client_brand)) }, shape = RoundedCornerShape(14.dp))
-                } else ChoiceField(brand.ifBlank { stringResource(R.string.client_select_brand) }, Icons.Default.DirectionsCar, true) { brandDialog = true }
-                Text(stringResource(R.string.client_model), style = MaterialTheme.typography.labelLarge)
-                if (customModel || customBrand) {
-                    OutlinedTextField(model, { model = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = brand.isNotBlank(),
-                        label = { Text(stringResource(R.string.client_model)) }, shape = RoundedCornerShape(14.dp))
-                } else ChoiceField(model.ifBlank { stringResource(if (brand.isBlank()) R.string.client_select_brand_first else R.string.client_select_model) }, Icons.AutoMirrored.Filled.List, brand.isNotBlank()) { modelDialog = true }
-                Text(stringResource(R.string.client_plate), style = MaterialTheme.typography.labelLarge)
-                PlateInput(plate, region, plateField, { plateField = it }, { plate = it }, { region = it })
-                Text(stringResource(R.string.client_plate_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                if (cars.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Default.DirectionsCar, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(42.dp))
-                        Text(stringResource(R.string.client_garage_empty), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.client_garage_empty_body), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.client_brand), style = MaterialTheme.typography.titleSmall)
+                if (customBrand) LwTextField(brand, { brand = it; model = "" }, stringResource(R.string.client_brand), enabled = !loading)
+                else ChoiceField(brand.ifBlank { stringResource(R.string.client_select_brand) }, brand.isNotBlank(), Icons.Rounded.DirectionsCar, true) { brandSheet = true }
+                Text(stringResource(R.string.client_model), style = MaterialTheme.typography.titleSmall)
+                if (customModel || customBrand) LwTextField(model, { model = it }, stringResource(R.string.client_model), enabled = brand.isNotBlank() && !loading)
+                else ChoiceField(model.ifBlank { stringResource(if (brand.isBlank()) R.string.client_select_brand_first else R.string.client_select_model) },
+                    model.isNotBlank(), Icons.Rounded.Category, brand.isNotBlank()) { modelSheet = true }
+                Text(stringResource(R.string.client_plate), style = MaterialTheme.typography.titleSmall)
+                LwCard(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        PlateInput(plate, region, plateField, { plateField = it }, { plate = it }, { region = it })
                     }
                 }
+                Text(stringResource(R.string.client_plate_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                if (cars.isEmpty()) LwEmptyState(Icons.Rounded.DirectionsCar, stringResource(R.string.client_garage_empty), body = stringResource(R.string.client_garage_empty_body))
                 cars.forEach { car ->
-                    OutlinedCard(shape = RoundedCornerShape(14.dp), border = BorderStroke(if (car.isDefault) 1.5.dp else 1.dp, if (car.isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.DirectionsCar, null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(10.dp))
-                                Text(car.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                if (car.isDefault) Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(8.dp)) {
-                                    Text(stringResource(R.string.client_primary), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
-                                }
-                                IconButton(onClick = { deleteId = car.id }, enabled = !loading) { Icon(Icons.Default.DeleteOutline, stringResource(R.string.client_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    LwCard(border = if (car.isDefault) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LwIconTile(Icons.Rounded.DirectionsCar)
+                            Text(car.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (car.isDefault) LwStatus(stringResource(R.string.client_primary), Tone.BRAND, icon = Icons.Rounded.Star)
+                        }
+                        RegistrationPlate(car.plate, car.region, Modifier.fillMaxWidth())
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!car.isDefault) LwButton(stringResource(R.string.client_make_primary), { onSetPrimary(car.id) }, style = LwButtonStyle.SECONDARY,
+                                height = 44.dp, enabled = !loading)
+                            Spacer(Modifier.weight(1f))
+                            TextButton({ deleteId = car.id }, enabled = !loading) {
+                                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.client_delete), color = MaterialTheme.colorScheme.error)
                             }
-                            RegistrationPlate(car.plate, car.region, Modifier.fillMaxWidth())
-                            if (!car.isDefault) TextButton(onClick = { onSetPrimary(car.id) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.client_make_primary)) }
                         }
                     }
                 }
-                OutlinedButton(onClick = { adding = true; plateField = PlateField.PLATE }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_add_car))
-                }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
         }
-        if (adding) {
-            Surface(shadowElevation = 1.dp) {
-                Button(onClick = { onAdd(brand.trim(), model.trim(), normalizePlate(plate), region) {
-                    adding = false; brand = ""; model = ""; plate = ""; region = ""; plateField = PlateField.NONE; customBrand = false; customModel = false
-                } },
-                    enabled = !loading && brand.trim().length in 2..50 && model.trim().length in 2..50 && isValidPlate(plate) && isValidRegion(region),
-                    modifier = Modifier.fillMaxWidth().padding(20.dp).height(52.dp), shape = RoundedCornerShape(14.dp)) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save_car)) }
-            }
+        LwBottomBar {
+            if (adding) {
+                LwButton(stringResource(R.string.client_save_car), {
+                    onAdd(brand.trim(), model.trim(), normalizePlate(plate), region) {
+                        adding = false; brand = ""; model = ""; plate = ""; region = ""; plateField = PlateField.NONE; customBrand = false; customModel = false
+                    }
+                }, Modifier.fillMaxWidth(), enabled = missing.isEmpty(), loading = loading)
+                LwMissingHint(missing)
+            } else LwButton(stringResource(R.string.client_add_car), { adding = true; plateField = PlateField.PLATE }, Modifier.fillMaxWidth(),
+                icon = Icons.Rounded.Add, enabled = !loading)
         }
     }
-    if (brandDialog) SearchChoiceDialog(stringResource(R.string.client_search_brand), CarCatalog.brands, stringResource(R.string.client_other_brand),
-        onDismiss = { brandDialog = false }, onChoice = { brand = it; model = ""; customModel = false; brandDialog = false }, onOther = { brandDialog = false; customBrand = true; brand = ""; model = "" })
-    if (modelDialog) SearchChoiceDialog(stringResource(R.string.client_search_model), CarCatalog.models(brand), stringResource(R.string.client_other_model),
-        onDismiss = { modelDialog = false }, onChoice = { model = it; modelDialog = false }, onOther = { modelDialog = false; customModel = true; model = "" })
-    if (deleteId != null) AlertDialog(onDismissRequest = { if (!loading) deleteId = null }, title = { Text(stringResource(R.string.client_delete_car_title)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.client_delete_car_body))
-            if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        } }, confirmButton = { TextButton(onClick = { deleteId?.let { id -> onDelete(id) { deleteId = null } } }, enabled = !loading) { Text(stringResource(R.string.client_delete), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { deleteId = null }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
-}
-
-@Composable
-private fun ChoiceField(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(12.dp))
-        Text(label, Modifier.weight(1f), textAlign = TextAlign.Start); Icon(Icons.Default.ExpandMore, null)
+    if (brandSheet) SearchChoiceSheet(stringResource(R.string.client_search_brand), CarCatalog.brands, stringResource(R.string.client_other_brand),
+        onDismiss = { brandSheet = false }, onChoice = { brand = it; model = ""; customModel = false; brandSheet = false },
+        onOther = { brandSheet = false; customBrand = true; brand = ""; model = "" })
+    if (modelSheet) SearchChoiceSheet(stringResource(R.string.client_search_model), CarCatalog.models(brand), stringResource(R.string.client_other_model),
+        onDismiss = { modelSheet = false }, onChoice = { model = it; modelSheet = false }, onOther = { modelSheet = false; customModel = true; model = "" })
+    cars.find { it.id == deleteId }?.let { car ->
+        LwConfirmSheet(stringResource(R.string.client_delete_car_title), stringResource(R.string.client_delete_car_body),
+            confirm = stringResource(R.string.client_delete), onConfirm = { onDelete(car.id) { deleteId = null } }, onDismiss = { deleteId = null },
+            destructive = true, loading = loading, error = error, icon = Icons.Rounded.DeleteOutline) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(car.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                RegistrationPlate(car.plate, car.region, compact = true)
+            }
+        }
     }
 }
 
 @Composable
-private fun SearchChoiceDialog(title: String, options: List<String>, other: String, onDismiss: () -> Unit, onChoice: (String) -> Unit, onOther: () -> Unit) {
+private fun ChoiceField(label: String, filled: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp), shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                color = if (filled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SearchChoiceSheet(title: String, options: List<String>, other: String, onDismiss: () -> Unit, onChoice: (String) -> Unit, onOther: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val filtered = options.filter { it.contains(query, ignoreCase = true) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) })
-            LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                items(filtered) { option -> TextButton(onClick = { onChoice(option) }, modifier = Modifier.fillMaxWidth()) { Text(option, Modifier.fillMaxWidth(), textAlign = TextAlign.Start) } }
-                if (filtered.isEmpty()) item { Text(stringResource(R.string.client_search_empty), Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                item { HorizontalDivider(); TextButton(onClick = onOther) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text(other) } }
+    LwSheet(onDismiss) {
+        LwSheetTitle(title)
+        LwTextField(query, { query = it }, title, leadingIcon = Icons.Rounded.Search)
+        LwGroup {
+            filtered.take(40).forEachIndexed { index, option ->
+                if (index > 0) LwDivider(16.dp)
+                LwListRow(option, onClick = { onChoice(option) }, trailing = {})
             }
+            if (filtered.isEmpty()) Text(stringResource(R.string.client_search_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.client_close)) } })
+        LwButton(other, onOther, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, icon = Icons.Rounded.Add)
+    }
 }
 
 private const val PlateAspect = 520f / 112f

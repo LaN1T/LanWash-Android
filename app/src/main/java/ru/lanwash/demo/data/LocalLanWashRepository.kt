@@ -155,7 +155,8 @@ class LocalLanWashRepository @Inject constructor(
         require(name.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
         require(isValidPhone(phone)) { "Введите российский номер телефона" }
         val normalized = normalizePhone(phone)
-        require(data.users.none { it.id != user.id && it.phone == normalized }) { "Этот телефон уже зарегистрирован" }
+        // Смена имени повторно присылает тот же номер: у клиента и владельца на одном телефоне это не конфликт.
+        require(normalized == user.phone || data.users.none { it.id != user.id && it.phone == normalized }) { "Этот телефон уже зарегистрирован" }
         data.copy(users = data.users.map { if (it.id == user.id) it.copy(name = name.trim(), phone = normalized) else it },
             employees = data.employees.map { if (it.userId == user.id) it.copy(name = name.trim(), phone = normalized) else it }) to Unit
     }

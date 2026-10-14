@@ -4,17 +4,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.ui.client.displayPhone
 import ru.lanwash.demo.ui.components.*
-import ru.lanwash.demo.ui.theme.extendedColors
 
 @Composable
 fun BusinessApplyScreen(
@@ -26,39 +29,52 @@ fun BusinessApplyScreen(
     onBack: () -> Unit,
 ) {
     val mine = snapshot.washApplications.filter { it.id in myIds }.sortedByDescending { it.createdAt }
-    var form by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(mine.isEmpty()) { if (mine.isEmpty()) form = true }
+    var form by rememberSaveable { mutableStateOf(mine.isEmpty()) }
+    val clipboard = LocalClipboardManager.current
+    if (form) {
+        WashApplicationForm(showContactFields = true, loading = loading, error = error, title = stringResource(R.string.business_apply_title),
+            onBack = { if (mine.isEmpty()) onBack() else form = false },
+            onSubmit = { name, phone, washName, address, posts, services, logo, photos, description, cover ->
+                onSubmit(name, phone, washName, address, posts, services, logo, photos, description, cover) { form = false }
+            })
+        return
+    }
     Column(Modifier.fillMaxSize()) {
-        LwTopBar(stringResource(R.string.business_apply_title), onBack)
-        if (!form) LazyColumn(contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { LwPrimaryButton(stringResource(R.string.business_apply_connect), { form = true }, Modifier.fillMaxWidth(), icon = Icons.Outlined.Add) }
-            if (mine.isEmpty()) item { LwEmpty(stringResource(R.string.business_apply_empty)) }
+        LwHeader(stringResource(R.string.ui_my_applications), subtitle = stringResource(R.string.ui_my_applications_subtitle), onBack = onBack)
+        LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(mine, key = { it.id }) { application ->
-                LwPanel(Modifier.fillMaxWidth()) {
-                    Text(application.washName, style = MaterialTheme.typography.titleMedium)
-                    LwBadge(applicationStatusText(application.status), when (application.status) {
-                        ApplicationStatus.PENDING -> MaterialTheme.extendedColors.warning
-                        ApplicationStatus.APPROVED -> MaterialTheme.extendedColors.success
-                        ApplicationStatus.REJECTED -> MaterialTheme.colorScheme.error
-                    })
-                    Text(application.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (application.status == ApplicationStatus.APPROVED && application.temporaryPassword.isNotBlank()) {
-                        Text(stringResource(R.string.business_apply_approved_hint, application.phone, application.temporaryPassword),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.extendedColors.success)
+                LwCard(spacing = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LwIconTile(Icons.Rounded.Storefront)
+                        Column(Modifier.weight(1f)) {
+                            Text(application.washName, style = MaterialTheme.typography.titleMedium)
+                            Text(application.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    if (application.rejectionReason.isNotBlank()) {
-                        Text(stringResource(R.string.business_rejection_reason_value, application.rejectionReason),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    ApplicationStatusBadge(application.status)
+                    when (application.status) {
+                        ApplicationStatus.PENDING -> Text(stringResource(R.string.ui_application_pending_body), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ApplicationStatus.REJECTED -> if (application.rejectionReason.isNotBlank()) LwNote(stringResource(R.string.business_rejection_reason_value, application.rejectionReason), tone = Tone.ERROR)
+                        ApplicationStatus.APPROVED -> if (application.temporaryPassword.isNotBlank()) LwCard(color = MaterialTheme.colorScheme.surfaceContainer, spacing = 4.dp) {
+                            Text(stringResource(R.string.ui_owner_login), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(displayPhone(application.phone), style = MaterialTheme.typography.titleSmall)
+                                    Text(application.temporaryPassword, style = MaterialTheme.typography.titleLarge)
+                                }
+                                IconButton({ clipboard.setText(AnnotatedString(application.temporaryPassword)) }) {
+                                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.ui_copy), tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Text(stringResource(R.string.ui_temp_password_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
         }
-        else Column(Modifier.fillMaxSize()) {
-            WashApplicationForm(showContactFields = true, loading = loading, error = error,
-                onSubmit = { name, phone, washName, address, posts, services, logo, photos, description, cover ->
-                    onSubmit(name, phone, washName, address, posts, services, logo, photos, description, cover) { form = false }
-                })
-            if (mine.isNotEmpty()) TextButton({ form = false }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.business_apply_my_list)) }
+        LwBottomBar {
+            LwButton(stringResource(R.string.business_apply_connect), { form = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Add)
         }
     }
 }

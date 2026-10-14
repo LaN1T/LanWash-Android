@@ -1,42 +1,341 @@
 package ru.lanwash.demo.ui.client
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
-import ru.lanwash.demo.ui.components.rememberAppNow
+import ru.lanwash.demo.ui.components.*
 import ru.lanwash.demo.ui.theme.extendedColors
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// ======================= Записи =======================
 
 @Composable
-fun VisitsWalletScreen(
+fun VisitsScreen(
     snapshot: AppSnapshot,
     onCancelBooking: (String, () -> Unit) -> Unit,
     onQr: (String) -> Unit,
     onMap: () -> Unit,
-    onPurchaseSubscription: (String) -> Unit,
-    onSubmitReceipt: (String, Int, String?, () -> Unit) -> Unit,
+    onRepeat: (String) -> Unit,
+    onWallet: () -> Unit,
     onUseSubscription: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    loading: Boolean = false,
+    error: String? = null,
+) {
+    val user = snapshot.currentUser ?: return
+    val now = rememberAppNow()
+    var history by rememberSaveable { mutableStateOf(false) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var cancelId by rememberSaveable { mutableStateOf<String?>(null) }
+    var subscriptionAppointmentId by rememberSaveable { mutableStateOf<String?>(null) }
+    val upcoming = snapshot.appointments.filter { it.userId == user.id && it.status == AppointmentStatus.EXPECTED }.sortedBy { it.startAt }
+    val past = snapshot.appointments.filter { it.userId == user.id && it.status != AppointmentStatus.EXPECTED }
+    val receiptVisits = snapshot.completedVisits().filter { it.userId == user.id && it.kind == VisitKind.RECEIPT }
+    val context = LocalContext.current
+
+    Column(Modifier.fillMaxSize()) {
+    LwHeader(stringResource(R.string.nav_visits),
+        subtitle = if (upcoming.isEmpty()) stringResource(R.string.ui_visits_none_upcoming) else pluralUpcoming(upcoming.size),
+        actions = { LwIconButton(Icons.Rounded.QrCode2, stringResource(R.string.client_qr_personal), { onQr("personal") }, tint = MaterialTheme.colorScheme.primary) })
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            LwSegmented(listOf(false to (stringResource(R.string.client_active) + if (upcoming.isNotEmpty()) " · ${upcoming.size}" else ""),
+                true to stringResource(R.string.client_history)), history, { history = it })
+        }
+        if (!history) {
+            if (upcoming.isEmpty()) item {
+                LwEmptyState(Icons.Rounded.EventAvailable, stringResource(R.string.client_empty_active), body = stringResource(R.string.client_empty_active_body),
+                    action = stringResource(R.string.ui_find_wash), onAction = onMap)
+            }
+            upcoming.firstOrNull()?.let { next ->
+                item(key = next.id) {
+                    NextVisitHero(snapshot, next, now, onQr = { onQr(next.id) }, onDetails = { detailId = next.id }, onCancel = { cancelId = next.id },
+                        onRoute = {
+                            snapshot.washes.find { it.id == next.washId }?.let { wash ->
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yandex.ru/maps/?rtext=~${wash.latitude},${wash.longitude}"))) }
+                            }
+                        })
+                }
+            }
+            if (upcoming.size > 1) {
+                item { LwSectionTitle(stringResource(R.string.ui_later)) }
+                item {
+                    LwGroup {
+                        upcoming.drop(1).forEachIndexed { index, appointment ->
+                            if (index > 0) LwDivider()
+                            AppointmentRow(snapshot, appointment, now) { detailId = appointment.id }
+                        }
+                    }
+                }
+            }
+        } else {
+            val records = (past.map { HistoryEntry(it.id, it.washId, it.completedAt ?: it.startAt, it) } +
+                receiptVisits.map { HistoryEntry(it.sourceId, it.washId, it.completedAt, null, it) }).sortedByDescending { it.time }
+            if (records.isEmpty()) item { LwEmptyState(Icons.Rounded.History, stringResource(R.string.client_empty_history), body = stringResource(R.string.ui_history_empty_body)) }
+            records.groupBy { monthTitle(it.time) }.forEach { (month, entries) ->
+                item(key = "month-$month") { LwSectionTitle(month) }
+                item(key = "group-$month") {
+                    LwGroup {
+                        entries.forEachIndexed { index, entry ->
+                            if (index > 0) LwDivider()
+                            HistoryRow(snapshot, entry, onOpen = { entry.appointment?.let { detailId = it.id } }, onRepeat = { onRepeat(entry.washId) })
+                        }
+                    }
+                }
+            }
+            item {
+                LwCard(onClick = onWallet, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ReceiptLong, null)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.ui_receipt_cta_title), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.ui_receipt_cta_body), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    snapshot.appointments.find { it.id == detailId }?.let { appointment ->
+        AppointmentSheet(snapshot, appointment, now, loading, onDismiss = { detailId = null },
+            onQr = { detailId = null; onQr(appointment.id) },
+            onCancel = { detailId = null; cancelId = appointment.id },
+            onPayWithSubscription = { detailId = null; subscriptionAppointmentId = appointment.id },
+            onPayAtWash = { onUseSubscription(appointment.id, "") { detailId = null } },
+            onRepeat = { detailId = null; onRepeat(appointment.washId) })
+    }
+    snapshot.appointments.find { it.id == cancelId }?.let { appointment ->
+        LwConfirmSheet(
+            title = stringResource(R.string.ui_cancel_title, relativeDayTime(appointment.startAt)),
+            body = stringResource(R.string.client_cancel_booking_body) + if (appointment.bonusSpend > 0) "\n" + stringResource(R.string.ui_cancel_bonus_back, bonuses(appointment.bonusSpend)) else "",
+            confirm = stringResource(R.string.client_cancel_booking), onConfirm = { onCancelBooking(appointment.id) { cancelId = null } },
+            onDismiss = { cancelId = null }, destructive = true, loading = loading, error = error, icon = Icons.Rounded.EventBusy,
+            dismiss = stringResource(R.string.client_keep_booking))
+    }
+    snapshot.appointments.find { it.id == subscriptionAppointmentId }?.let { appointment ->
+        val wash = snapshot.washes.find { it.id == appointment.washId }
+        val options = snapshot.subscriptions.filter { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 && it.expiresAt > maxOf(now, appointment.startAt) }.sortedBy(Subscription::expiresAt)
+        LwSheet({ subscriptionAppointmentId = null }, locked = loading) {
+            LwSheetTitle(stringResource(R.string.client_subscription_pay_title), stringResource(R.string.client_subscription_conditions), Icons.Rounded.CardMembership)
+            LwErrorText(error)
+            options.forEach { subscription ->
+                LwCard(Modifier.fillMaxWidth(), onClick = { onUseSubscription(appointment.id, subscription.id) { subscriptionAppointmentId = null } }, enabled = !loading,
+                    color = MaterialTheme.colorScheme.surfaceContainer, contentPadding = PaddingValues(0.dp)) {
+                    LwListRow(subscription.title, subtitle = stringResource(R.string.client_subscription_remaining, availableSubscriptionVisits(snapshot, subscription), clientDate(subscription.expiresAt)),
+                        icon = Icons.Rounded.CardMembership)
+                }
+            }
+            if (options.isEmpty()) LwNote(stringResource(R.string.client_subscriptions_empty), tone = Tone.NEUTRAL)
+            LwButton(stringResource(R.string.cancel), { subscriptionAppointmentId = null }, Modifier.fillMaxWidth(), LwButtonStyle.GHOST, enabled = !loading)
+        }
+    }
+}
+
+private data class HistoryEntry(val id: String, val washId: String, val time: Long, val appointment: Appointment? = null, val receipt: VisitRecord? = null)
+
+@Composable
+private fun pluralUpcoming(count: Int): String = stringResource(R.string.ui_visits_upcoming, count, plural(count, "запись", "записи", "записей"))
+
+private val monthFormat = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("ru-RU"))
+private fun monthTitle(time: Long): String = Instant.ofEpochMilli(time).atZone(WashTime.zone).format(monthFormat).replaceFirstChar { it.titlecase(Locale.forLanguageTag("ru-RU")) }
+
+@Composable
+private fun NextVisitHero(snapshot: AppSnapshot, appointment: Appointment, now: Long, onQr: () -> Unit, onDetails: () -> Unit, onCancel: () -> Unit, onRoute: () -> Unit) {
+    val wash = snapshot.washes.find { it.id == appointment.washId }
+    val quote = snapshot.paymentQuote(appointment, now)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LwHeroCard(onClick = onDetails) {
+            HeroChip(relativeDay(appointment.startAt) + " · " + untilText(appointment.startAt, now), icon = Icons.Rounded.Schedule)
+            Text(clientTime(appointment.startAt), style = MaterialTheme.typography.displayLarge)
+            Text(wash?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
+            Text(bookedServices(snapshot, appointment).joinToString(" + ") { it.name } + " · " + stringResource(R.string.ui_post, appointment.post),
+                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .88f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (appointment.carPlate.isNotBlank()) RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else money(quote.moneyPaid), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.ui_at_wash), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .8f))
+                }
+            }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LwButton(stringResource(R.string.qr_title), onQr, Modifier.weight(1f), LwButtonStyle.ON_HERO, icon = Icons.Rounded.QrCode2, height = 50.dp)
+                LwButton(stringResource(R.string.ui_route), onRoute, style = LwButtonStyle.ON_HERO_SOFT, icon = Icons.Rounded.Directions, height = 50.dp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onDetails) { Text(stringResource(R.string.ui_details_and_payment)) }
+            TextButton(onCancel) { Text(stringResource(R.string.client_cancel_booking), color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun AppointmentRow(snapshot: AppSnapshot, appointment: Appointment, now: Long, onClick: () -> Unit) {
+    val wash = snapshot.washes.find { it.id == appointment.washId }
+    val quote = snapshot.paymentQuote(appointment, now)
+    LwListRow(
+        title = relativeDayTime(appointment.startAt),
+        subtitle = listOfNotNull(wash?.name, appointment.carTitle.takeIf { it.isNotBlank() }).joinToString(" · "),
+        leading = { DateBadge(appointment.startAt) },
+        trailing = { Text(if (appointment.subscriptionId != null) stringResource(R.string.ui_subscription_short) else money(quote.moneyPaid), style = MaterialTheme.typography.titleSmall) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun DateBadge(time: Long) {
+    val date = Instant.ofEpochMilli(time).atZone(WashTime.zone)
+    Column(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(date.format(DateTimeFormatter.ofPattern("MMM", Locale.forLanguageTag("ru-RU"))).trimEnd('.'), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () -> Unit, onRepeat: () -> Unit) {
+    val wash = snapshot.washes.find { it.id == entry.washId }
+    val appointment = entry.appointment
+    val receipt = entry.receipt
+    val cancelled = appointment?.status == AppointmentStatus.CANCELLED
+    val title = when {
+        receipt != null -> stringResource(R.string.client_receipt_visit)
+        appointment != null -> bookedServices(snapshot, appointment).joinToString(" + ") { it.name }.ifBlank { wash?.name.orEmpty() }
+        else -> ""
+    }
+    val paid = receipt?.moneyPaid ?: appointment?.moneyPaid ?: 0
+    val cashback = receipt?.cashback ?: appointment?.cashback ?: 0
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LwListRow(
+            title = title,
+            subtitle = listOfNotNull(clientDate(entry.time), wash?.name?.substringAfter("·")?.trim()).joinToString(" · "),
+            leading = { DateBadge(entry.time) },
+            trailing = {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (cancelled) LwStatus(stringResource(R.string.client_status_canceled), Tone.NEUTRAL)
+                    else {
+                        Text(money(paid), style = MaterialTheme.typography.titleSmall)
+                        if (cashback > 0) Text("+" + bonuses(cashback), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.success)
+                    }
+                }
+            },
+            onClick = if (appointment != null) onOpen else null,
+            modifier = Modifier.weight(1f),
+        )
+        if (wash?.published == true) IconButton(onRepeat, Modifier.padding(end = 8.dp)) {
+            Icon(Icons.Rounded.Replay, stringResource(R.string.ui_repeat), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun AppointmentSheet(
+    snapshot: AppSnapshot,
+    appointment: Appointment,
+    now: Long,
+    loading: Boolean,
+    onDismiss: () -> Unit,
+    onQr: () -> Unit,
+    onCancel: () -> Unit,
+    onPayWithSubscription: () -> Unit,
+    onPayAtWash: () -> Unit,
+    onRepeat: () -> Unit,
+) {
+    val user = snapshot.currentUser ?: return
+    val expected = appointment.status == AppointmentStatus.EXPECTED
+    val quote = if (expected) snapshot.paymentQuote(appointment, now) else null
+    val wash = snapshot.washes.find { it.id == appointment.washId }
+    val base = snapshot.services.find { it.id == appointment.serviceIds.singleOrNull() }
+    val eligible = expected && appointment.total in 1..800 && base?.extra == false
+    val hasSubscription = snapshot.subscriptions.any { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 && it.expiresAt > maxOf(now, appointment.startAt) }
+    LwSheet(onDismiss, locked = loading) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(relativeDayTime(appointment.startAt), style = MaterialTheme.typography.headlineSmall)
+                Text(wash?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AppointmentBadge(appointment.status)
+        }
+        if (appointment.carTitle.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(appointment.carTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
+        }
+        LwCard(color = MaterialTheme.colorScheme.surfaceContainer, spacing = 8.dp) {
+            bookedServices(snapshot, appointment).forEach { LwKeyValue(it.name, money(it.price)) }
+            val spent = quote?.bonusSpend ?: appointment.bonusSpend
+            if (spent > 0) LwKeyValue(stringResource(R.string.ui_paid_with_bonuses), "−" + number(spent), valueColor = MaterialTheme.extendedColors.success)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (appointment.subscriptionId != null) LwKeyValue(stringResource(R.string.client_subscription_payment), stringResource(R.string.client_subscription_paid), emphasized = true)
+            else LwKeyValue(stringResource(if (expected) R.string.client_pay_at_wash else R.string.ui_paid), money(quote?.moneyPaid ?: appointment.moneyPaid), emphasized = true)
+            if (!expected && appointment.cashback > 0) LwStatus("+" + bonuses(appointment.cashback), Tone.SUCCESS, icon = Icons.Rounded.AutoAwesome)
+        }
+        if (expected) {
+            when {
+                appointment.subscriptionId != null -> LwButton(stringResource(R.string.client_subscription_pay_at_wash), onPayAtWash, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, enabled = !loading)
+                eligible && hasSubscription -> LwButton(stringResource(R.string.client_subscription_pay), onPayWithSubscription, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY,
+                    icon = Icons.Rounded.CardMembership, enabled = !loading)
+                hasSubscription -> LwNote(stringResource(R.string.ui_subscription_not_eligible), tone = Tone.NEUTRAL, icon = Icons.Rounded.Info)
+            }
+            LwButton(stringResource(R.string.client_show_qr), onQr, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCode2, enabled = !loading)
+            LwButton(stringResource(R.string.client_cancel_booking), onCancel, Modifier.fillMaxWidth(), LwButtonStyle.GHOST, enabled = !loading)
+        } else if (wash?.published == true) {
+            LwButton(stringResource(R.string.ui_repeat_booking), onRepeat, Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay)
+        }
+    }
+}
+
+@Composable
+internal fun AppointmentBadge(status: AppointmentStatus) {
+    when (status) {
+        AppointmentStatus.EXPECTED -> LwStatus(stringResource(R.string.client_status_expected), Tone.WARNING, icon = Icons.Rounded.Schedule)
+        AppointmentStatus.COMPLETED -> LwStatus(stringResource(R.string.client_status_done), Tone.SUCCESS, icon = Icons.Rounded.Check)
+        AppointmentStatus.CANCELLED -> LwStatus(stringResource(R.string.client_status_canceled), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+    }
+}
+
+// ======================= Кошелёк =======================
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WalletScreen(
+    snapshot: AppSnapshot,
+    onQr: () -> Unit,
+    onMap: () -> Unit,
+    onPurchaseSubscription: (String, () -> Unit) -> Unit,
+    onSubmitReceipt: (String, Int, String?, () -> Unit) -> Unit,
     loading: Boolean = false,
     error: String? = null,
 ) {
@@ -49,283 +348,197 @@ fun VisitsWalletScreen(
             snapshot.washes.filter { it.published }.map { it.ownerId }
         ).distinct()
     var selectedOwner by rememberSaveable { mutableStateOf(owners.firstOrNull().orEmpty()) }
-    var history by rememberSaveable { mutableStateOf(false) }
-    var cancelId by rememberSaveable { mutableStateOf<String?>(null) }
-    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
-    var operationsDialog by rememberSaveable { mutableStateOf(false) }
-    var subscriptionsDialog by rememberSaveable { mutableStateOf(false) }
-    var receiptDialog by rememberSaveable { mutableStateOf(false) }
-    var subscriptionAppointmentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var operationsSheet by rememberSaveable { mutableStateOf(false) }
+    var buySheet by rememberSaveable { mutableStateOf(false) }
+    var receiptSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(owners) { if (selectedOwner !in owners) selectedOwner = owners.firstOrNull().orEmpty() }
     val rules = snapshot.rulesFor(selectedOwner)
     val balance = snapshot.walletBalance(user.id, selectedOwner, now)
+    val available = snapshot.availableBonusBalance(user.id, selectedOwner, now)
     val expiryLot = snapshot.bonusLots.filter { it.userId == user.id && it.ownerId == selectedOwner && it.remaining > 0 && it.expiresAt > now }.minByOrNull { it.expiresAt }
-    val receiptVisits = snapshot.completedVisits().filter { history && it.userId == user.id && it.kind == VisitKind.RECEIPT }.sortedByDescending { it.completedAt }
-    val appointments = snapshot.appointments.filter { it.userId == user.id && (if (history) it.status != AppointmentStatus.EXPECTED else it.status == AppointmentStatus.EXPECTED) }
-        .let { if (history) it.sortedByDescending(Appointment::startAt) else it.sortedBy(Appointment::startAt) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(stringResource(R.string.client_wallet_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.client_wallet_subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (owners.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            owners.forEach { owner -> FilterChip(selected = owner == selectedOwner, onClick = { selectedOwner = owner }, label = { Text(networkName(snapshot, owner)) }) }
-        }
-        Surface(color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.client_wallet_network, networkName(snapshot, selectedOwner)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .82f))
-                Text(stringResource(R.string.client_money, clientMoney(balance)), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.client_wallet_limit, rules.maxSpendPercent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .88f))
-                if (expiryLot != null) Text(stringResource(R.string.client_wallet_expiry, clientMoney(expiryLot.remaining), clientDate(expiryLot.expiresAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .88f))
-                if (balance == 0) Text(stringResource(R.string.client_wallet_no_balance), style = MaterialTheme.typography.bodySmall)
-                FilledTonalButton(onClick = { operationsDialog = true }, shape = RoundedCornerShape(10.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.onPrimary, contentColor = MaterialTheme.colorScheme.primary)) {
-                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_wallet_history))
+    val operations = snapshot.operations.filter { it.userId == user.id && it.ownerId == selectedOwner }.sortedByDescending(WalletOperation::createdAt)
+    val subscriptions = snapshot.subscriptions.filter { it.userId == user.id && it.ownerId == selectedOwner }
+    val claims = snapshot.receiptClaims.filter { it.userId == user.id }.sortedByDescending(ReceiptClaim::createdAt)
+
+    Column(Modifier.fillMaxSize()) {
+    LwHeader(stringResource(R.string.nav_wallet), subtitle = stringResource(R.string.ui_wallet_subtitle))
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (owners.size > 1) item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                owners.forEach { owner ->
+                    val ownerBalance = snapshot.walletBalance(user.id, owner, now)
+                    LwChip(networkName(snapshot, owner) + if (ownerBalance > 0) " · ${number(ownerBalance)}" else "", owner == selectedOwner, { selectedOwner = owner })
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f), RoundedCornerShape(12.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TabButton(!history, stringResource(R.string.client_active), Modifier.weight(1f)) { history = false }
-            TabButton(history, stringResource(R.string.client_history), Modifier.weight(1f)) { history = true }
+        item {
+            LwHeroCard {
+                Text(networkName(snapshot, selectedOwner), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = .86f))
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(number(balance), style = MaterialTheme.typography.displayLarge)
+                    Text(plural(balance, "бонус", "бонуса", "бонусов"), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(stringResource(R.string.ui_wallet_rule, rules.maxSpendPercent, rules.cashbackPercent), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .9f))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (available < balance) HeroChip(stringResource(R.string.ui_wallet_reserved, bonuses(balance - available)), icon = Icons.Rounded.Lock)
+                    if (expiryLot != null) HeroChip(stringResource(R.string.ui_wallet_expiry, bonuses(expiryLot.remaining), clientDate(expiryLot.expiresAt)), icon = Icons.Rounded.HourglassBottom)
+                    if (balance == 0) HeroChip(stringResource(R.string.client_wallet_no_balance), icon = Icons.Rounded.AutoAwesome)
+                }
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LwButton(stringResource(R.string.ui_show_qr), onQr, Modifier.weight(1f), LwButtonStyle.ON_HERO, height = 50.dp)
+                    LwButton(stringResource(R.string.ui_where_to_spend), onMap, Modifier.weight(1f), LwButtonStyle.ON_HERO_SOFT, height = 50.dp)
+                }
+            }
         }
-        if (appointments.isEmpty() && receiptVisits.isEmpty()) {
-            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(if (history) Icons.Default.History else Icons.Default.EventAvailable, null, tint = MaterialTheme.colorScheme.primary)
-                    Text(stringResource(if (history) R.string.client_empty_history else R.string.client_empty_active), style = MaterialTheme.typography.titleMedium)
-                    if (!history) {
-                        Text(stringResource(R.string.client_empty_active_body), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onMap) { Text(stringResource(R.string.client_to_map)) }
+        item { LwSectionTitle(stringResource(R.string.client_subscriptions)) }
+        items(subscriptions, key = { it.id }) { subscription -> SubscriptionCard(snapshot, subscription) }
+        item {
+            LwCard(spacing = 10.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LwIconTile(Icons.Rounded.CardMembership)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.ui_subscription_offer_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.client_subscription_conditions), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                LwButton(stringResource(R.string.client_subscription_buy), { buySheet = true }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
+                    enabled = !loading && selectedOwner.isNotEmpty())
             }
         }
-        appointments.forEach { appointment ->
-            val quote = if (appointment.status == AppointmentStatus.EXPECTED) snapshot.paymentQuote(appointment, now) else null
-            val wash = snapshot.washes.find { it.id == appointment.washId }
-            val car = snapshot.cars.find { it.id == appointment.carId }
-            val services = bookedServices(snapshot, appointment)
-            val carTitle = appointment.carTitle.ifBlank { car?.title.orEmpty() }
-            val carPlate = appointment.carPlate.ifBlank { car?.plate.orEmpty() }
-            val carRegion = appointment.carRegion.ifBlank { car?.region.orEmpty() }
-            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(wash?.name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        AppointmentBadge(appointment.status)
-                    }
-                    Text("${clientDate(appointment.startAt)} · ${clientTime(appointment.startAt)}", style = MaterialTheme.typography.bodyMedium)
-                    Text(services.joinToString(" + ") { it.name }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (carTitle.isNotBlank()) {
-                        Text(carTitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        RegistrationPlate(carPlate, carRegion, Modifier.widthIn(max = 260.dp), compact = true)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else stringResource(R.string.client_money, clientMoney(quote?.moneyPaid ?: appointment.moneyPaid)), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        if (appointment.status == AppointmentStatus.EXPECTED) TextButton(onClick = { cancelId = appointment.id }) { Text(stringResource(R.string.client_cancel), color = MaterialTheme.colorScheme.error) }
-                        TextButton(onClick = { detailId = appointment.id }) { Text(stringResource(R.string.client_details)) }
-                    }
+        item { LwSectionTitle(stringResource(R.string.ui_operations), action = if (operations.size > 4) stringResource(R.string.ui_all) else null, onAction = { operationsSheet = true }) }
+        item {
+            if (operations.isEmpty()) LwNote(stringResource(R.string.client_empty_operations), tone = Tone.NEUTRAL)
+            else LwGroup {
+                operations.take(4).forEachIndexed { index, operation ->
+                    if (index > 0) LwDivider()
+                    OperationRow(snapshot, operation)
                 }
             }
         }
-        receiptVisits.forEach { visit ->
-            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(snapshot.washes.find { it.id == visit.washId }?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.client_receipt_visit), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${clientDate(visit.completedAt)} · ${clientTime(visit.completedAt)}", style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.client_money, clientMoney(visit.moneyPaid)), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.client_visit_cashback, clientMoney(visit.cashback)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        OutlinedCard(onClick = { subscriptionsDialog = true }, shape = RoundedCornerShape(14.dp)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CardMembership, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.client_subscriptions), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.client_subscriptions_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        OutlinedCard(onClick = { receiptDialog = true }, shape = RoundedCornerShape(14.dp)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.client_receipt_title), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.client_receipt_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-    if (cancelId != null) AlertDialog(onDismissRequest = { if (!loading) cancelId = null }, title = { Text(stringResource(R.string.client_cancel_booking_title)) }, text = { Text(stringResource(R.string.client_cancel_booking_body)) },
-        confirmButton = { TextButton(onClick = { cancelId?.let { id -> onCancelBooking(id) { cancelId = null } } }, enabled = !loading) { Text(stringResource(R.string.client_cancel_booking), color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { cancelId = null }, enabled = !loading) { Text(stringResource(R.string.client_keep_booking)) } })
-    snapshot.appointments.find { it.id == detailId }?.let { appointment ->
-        val quote = if (appointment.status == AppointmentStatus.EXPECTED) snapshot.paymentQuote(appointment, now) else null
-        val car = snapshot.cars.find { it.id == appointment.carId }
-        val carTitle = appointment.carTitle.ifBlank { car?.title.orEmpty() }
-        val carPlate = appointment.carPlate.ifBlank { car?.plate.orEmpty() }
-        val carRegion = appointment.carRegion.ifBlank { car?.region.orEmpty() }
-        val wash = snapshot.washes.find { it.id == appointment.washId }
-        val base = snapshot.services.find { it.id == appointment.serviceIds.singleOrNull() }
-        val eligible = appointment.status == AppointmentStatus.EXPECTED && appointment.total in 1..800 && base?.extra == false
-        val canUseSubscription = eligible && snapshot.subscriptions.any { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 && it.expiresAt > maxOf(now, appointment.startAt) }
-        AlertDialog(onDismissRequest = { detailId = null }, title = { Text(snapshot.washes.find { it.id == appointment.washId }?.name.orEmpty()) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                AppointmentBadge(appointment.status)
-                SummaryLine(stringResource(R.string.client_when), "${clientDate(appointment.startAt)} · ${clientTime(appointment.startAt)}")
-                if (carTitle.isNotBlank()) { Text(carTitle, style = MaterialTheme.typography.titleSmall); RegistrationPlate(carPlate, carRegion, Modifier.fillMaxWidth(), compact = true) }
-                HorizontalDivider()
-                bookedServices(snapshot, appointment).forEach { service -> SummaryLine(service.name, stringResource(R.string.client_money, clientMoney(service.price))) }
-                SummaryLine(stringResource(R.string.client_bonus_applied), stringResource(R.string.client_money, clientMoney(quote?.bonusSpend ?: appointment.bonusSpend)))
-                if (appointment.subscriptionId != null) {
-                    SummaryLine(stringResource(R.string.client_subscription_payment), stringResource(R.string.client_subscription_paid))
-                    if (appointment.status == AppointmentStatus.EXPECTED) TextButton(onClick = { onUseSubscription(appointment.id, "") { detailId = null } }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.client_subscription_pay_at_wash)) }
-                } else {
-                    SummaryLine(stringResource(R.string.client_pay_at_wash), stringResource(R.string.client_money, clientMoney(quote?.moneyPaid ?: appointment.moneyPaid)))
-                    if (canUseSubscription) OutlinedButton(onClick = { detailId = null; subscriptionAppointmentId = appointment.id }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.CardMembership, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_subscription_pay))
-                    }
-                }
-                if (appointment.status == AppointmentStatus.EXPECTED) OutlinedButton(onClick = { detailId = null; onQr(appointment.id) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.QrCode, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_show_qr)) }
-            }
-        }, confirmButton = { TextButton(onClick = { detailId = null }) { Text(stringResource(R.string.client_close)) } })
-    }
-    if (operationsDialog) {
-        val operations = snapshot.operations.filter { it.userId == user.id && it.ownerId == selectedOwner }.sortedByDescending(WalletOperation::createdAt)
-        AlertDialog(onDismissRequest = { operationsDialog = false }, title = { Text(stringResource(R.string.client_wallet_history)) }, text = {
-            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (operations.isEmpty()) Text(stringResource(R.string.client_empty_operations), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                operations.forEach { operation ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(when (operation.type) {
-                                OperationType.CASHBACK -> R.string.client_cashback_operation; OperationType.SPEND -> R.string.client_spend_operation;
-                                OperationType.EXPIRED -> R.string.client_expired_operation; OperationType.PAYMENT -> R.string.client_payment_operation; OperationType.TOP_UP -> R.string.client_topup_operation
-                            }), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            val sign = if (operation.type == OperationType.CASHBACK) "+" else if (operation.type == OperationType.SPEND || operation.type == OperationType.EXPIRED) "−" else ""
-                            Text("$sign${clientMoney(operation.amount)} ₽", style = MaterialTheme.typography.labelLarge, color = if (operation.type == OperationType.CASHBACK) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.onSurface)
+        item { LwSectionTitle(stringResource(R.string.client_receipt_title)) }
+        item {
+            LwCard(spacing = 12.dp) {
+                Text(stringResource(R.string.client_receipt_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                claims.take(3).forEach { claim ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(money(claim.amount) + " · " + snapshot.washes.find { it.id == claim.washId }?.name.orEmpty(), style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(clientDate(claim.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(operation.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${clientDate(operation.createdAt)} · ${clientTime(operation.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { operationsDialog = false }) { Text(stringResource(R.string.client_close)) } })
-    }
-    if (subscriptionsDialog) {
-        val subscriptions = snapshot.subscriptions.filter { it.userId == user.id }
-        AlertDialog(onDismissRequest = { subscriptionsDialog = false }, title = { Text(stringResource(R.string.client_subscriptions)) }, text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (subscriptions.isEmpty()) Text(stringResource(R.string.client_subscriptions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                subscriptions.forEach { subscription ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(subscription.title, style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.client_subscription_remaining, subscription.remainingVisits, clientDate(subscription.expiresAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        HorizontalDivider(Modifier.padding(top = 6.dp))
-                    }
-                }
-                Text(networkName(snapshot, selectedOwner), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.client_subscription_offer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.client_subscription_conditions), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { onPurchaseSubscription(selectedOwner) }, modifier = Modifier.fillMaxWidth(), enabled = !loading && selectedOwner.isNotEmpty()) { Text(stringResource(R.string.client_subscription_buy)) }
-            }
-        }, confirmButton = { TextButton(onClick = { subscriptionsDialog = false }) { Text(stringResource(R.string.client_close)) } })
-    }
-    if (receiptDialog) {
-        val washes = snapshot.washes.filter { it.published }
-        val ownClaims = snapshot.receiptClaims.filter { it.userId == user.id }.sortedByDescending(ReceiptClaim::createdAt)
-        var washId by rememberSaveable { mutableStateOf(washes.firstOrNull()?.id.orEmpty()) }
-        var amountText by rememberSaveable { mutableStateOf("") }
-        var washMenu by remember { mutableStateOf(false) }
-        var photoUri by rememberSaveable { mutableStateOf<String?>(null) }
-        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) photoUri = uri.toString() }
-        val amount = amountText.toIntOrNull()
-        AlertDialog(onDismissRequest = { if (!loading) receiptDialog = false }, title = { Text(stringResource(R.string.client_receipt_title)) }, text = {
-            Column(Modifier.heightIn(max = 450.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                Text(stringResource(R.string.client_receipt_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box {
-                    OutlinedButton(onClick = { washMenu = true }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                        Text(washes.find { it.id == washId }?.name.orEmpty(), Modifier.weight(1f)); Icon(Icons.Default.ExpandMore, null)
-                    }
-                    DropdownMenu(expanded = washMenu, onDismissRequest = { washMenu = false }) {
-                        washes.forEach { wash -> DropdownMenuItem(text = { Text(wash.name) }, onClick = { washId = wash.id; washMenu = false }) }
-                    }
-                }
-                OutlinedTextField(amountText, { amountText = it.filter(Char::isDigit).take(6) }, enabled = !loading, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.client_receipt_amount)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), shape = RoundedCornerShape(14.dp))
-                Text(stringResource(R.string.client_receipt_photo), style = MaterialTheme.typography.labelLarge)
-                if (photoUri != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.extendedColors.success, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.client_receipt_photo_attached), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    IconButton(onClick = { photoUri = null }, enabled = !loading) { Icon(Icons.Default.Close, stringResource(R.string.client_receipt_photo_remove)) }
-                }
-                OutlinedButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text(stringResource(if (photoUri == null) R.string.client_receipt_photo_add else R.string.client_receipt_photo_change))
-                }
-                if (ownClaims.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text(stringResource(R.string.client_receipt_requests), style = MaterialTheme.typography.labelLarge)
-                    ownClaims.forEach { claim ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(snapshot.washes.find { it.id == claim.washId }?.name.orEmpty(), style = MaterialTheme.typography.titleSmall)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.client_money, clientMoney(claim.amount)), style = MaterialTheme.typography.bodySmall)
-                                Text(stringResource(when (claim.approved) { true -> R.string.client_receipt_approved; false -> R.string.client_receipt_rejected; null -> R.string.client_receipt_pending }),
-                                    style = MaterialTheme.typography.labelSmall, color = when (claim.approved) { true -> MaterialTheme.extendedColors.success; false -> MaterialTheme.colorScheme.error; null -> MaterialTheme.colorScheme.onSurfaceVariant })
-                            }
-                            if (!claim.photoPath.isNullOrBlank()) Text(stringResource(R.string.client_receipt_photo_attached), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            HorizontalDivider(Modifier.padding(top = 6.dp))
+                        when (claim.approved) {
+                            true -> LwStatus(stringResource(R.string.client_receipt_approved), Tone.SUCCESS)
+                            false -> LwStatus(stringResource(R.string.client_receipt_rejected), Tone.ERROR)
+                            null -> LwStatus(stringResource(R.string.client_receipt_pending), Tone.WARNING)
                         }
                     }
                 }
+                LwButton(stringResource(R.string.ui_send_receipt), { receiptSheet = true }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY,
+                    icon = Icons.Rounded.AddAPhoto, height = 48.dp, enabled = !loading)
             }
-        }, confirmButton = { TextButton(onClick = { amount?.let { onSubmitReceipt(washId, it, photoUri) { receiptDialog = false } } }, enabled = !loading && washId.isNotEmpty() && amount != null && amount in 1..100_000) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_receipt_send)) } },
-            dismissButton = { TextButton(onClick = { receiptDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+        }
     }
-    snapshot.appointments.find { it.id == subscriptionAppointmentId }?.let { appointment ->
-        val wash = snapshot.washes.find { it.id == appointment.washId }
-        val options = snapshot.subscriptions.filter { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 && it.expiresAt > maxOf(now, appointment.startAt) }.sortedBy(Subscription::expiresAt)
-        AlertDialog(onDismissRequest = { if (!loading) subscriptionAppointmentId = null }, title = { Text(stringResource(R.string.client_subscription_pay_title)) }, text = {
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.client_subscription_conditions), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                options.forEach { subscription ->
-                    OutlinedCard(onClick = { onUseSubscription(appointment.id, subscription.id) { subscriptionAppointmentId = null } }, enabled = !loading, shape = RoundedCornerShape(12.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(subscription.title, style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(R.string.client_subscription_remaining, availableSubscriptionVisits(snapshot, subscription), clientDate(subscription.expiresAt)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                if (options.isEmpty()) Text(stringResource(R.string.client_subscriptions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }, confirmButton = { TextButton(onClick = { subscriptionAppointmentId = null }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+    }
+
+    if (operationsSheet) LwSheet({ operationsSheet = false }) {
+        LwSheetTitle(stringResource(R.string.client_wallet_history), networkName(snapshot, selectedOwner))
+        LwGroup { operations.forEachIndexed { index, op -> if (index > 0) LwDivider(); OperationRow(snapshot, op) } }
+    }
+    if (buySheet) LwConfirmSheet(
+        title = stringResource(R.string.ui_subscription_buy_title, networkName(snapshot, selectedOwner)),
+        body = stringResource(R.string.client_subscription_conditions) + "\n" + stringResource(R.string.ui_subscription_buy_note),
+        confirm = stringResource(R.string.client_subscription_buy),
+        onConfirm = { onPurchaseSubscription(selectedOwner) { buySheet = false } },
+        onDismiss = { buySheet = false }, loading = loading, error = error, icon = Icons.Rounded.CardMembership)
+    if (receiptSheet) ReceiptSheet(snapshot, loading, error, onDismiss = { receiptSheet = false }) { washId, amount, photo ->
+        onSubmitReceipt(washId, amount, photo) { receiptSheet = false }
     }
 }
 
 @Composable
-private fun TabButton(selected: Boolean, label: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(9.dp), color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent, contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) {
-        Box(Modifier.height(42.dp), contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.labelLarge) }
+private fun SubscriptionCard(snapshot: AppSnapshot, subscription: Subscription) {
+    val left = availableSubscriptionVisits(snapshot, subscription)
+    val total = maxOf(10, subscription.remainingVisits)
+    LwCard(spacing = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(subscription.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            LwStatus(stringResource(R.string.ui_until, clientDate(subscription.expiresAt)), Tone.NEUTRAL)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(total) { index ->
+                Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(if (index < left) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh))
+            }
+        }
+        Text(stringResource(R.string.ui_subscription_left, left, plural(left, "мойка", "мойки", "моек")), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-internal fun AppointmentBadge(status: AppointmentStatus) {
-    val color = when (status) { AppointmentStatus.EXPECTED -> MaterialTheme.extendedColors.warning; AppointmentStatus.COMPLETED -> MaterialTheme.extendedColors.success; AppointmentStatus.CANCELLED -> MaterialTheme.colorScheme.onSurfaceVariant }
-    Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = .1f), contentColor = color) {
-        Text(stringResource(when (status) { AppointmentStatus.EXPECTED -> R.string.client_status_expected; AppointmentStatus.COMPLETED -> R.string.client_status_done; AppointmentStatus.CANCELLED -> R.string.client_status_canceled }), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+private fun OperationRow(snapshot: AppSnapshot, operation: WalletOperation) {
+    val (icon, tone, sign) = when (operation.type) {
+        OperationType.CASHBACK -> Triple(Icons.Rounded.AutoAwesome, Tone.SUCCESS, "+")
+        OperationType.SPEND -> Triple(Icons.Rounded.Redeem, Tone.BRAND, "−")
+        OperationType.EXPIRED -> Triple(Icons.Rounded.HourglassBottom, Tone.NEUTRAL, "−")
+        OperationType.PAYMENT -> Triple(Icons.Rounded.Payments, Tone.NEUTRAL, "")
+        OperationType.TOP_UP -> Triple(Icons.Rounded.AddCard, Tone.NEUTRAL, "")
+    }
+    val title = stringResource(when (operation.type) {
+        OperationType.CASHBACK -> R.string.client_cashback_operation; OperationType.SPEND -> R.string.client_spend_operation
+        OperationType.EXPIRED -> R.string.client_expired_operation; OperationType.PAYMENT -> R.string.client_payment_operation
+        OperationType.TOP_UP -> R.string.client_topup_operation
+    })
+    val value = if (operation.type == OperationType.PAYMENT || operation.type == OperationType.TOP_UP) money(operation.amount) else sign + number(operation.amount)
+    LwListRow(title, subtitle = clientDate(operation.createdAt) + " · " + (operation.washId?.let { id -> snapshot.washes.find { it.id == id }?.name?.substringAfter("·")?.trim() } ?: operation.description),
+        icon = icon, tone = tone,
+        trailing = { Text(value, style = MaterialTheme.typography.titleSmall, color = if (operation.type == OperationType.CASHBACK) MaterialTheme.extendedColors.success else MaterialTheme.colorScheme.onSurface) })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReceiptSheet(snapshot: AppSnapshot, loading: Boolean, error: String?, onDismiss: () -> Unit, onSubmit: (String, Int, String?) -> Unit) {
+    val user = snapshot.currentUser
+    val washes = snapshot.washes.filter { it.published }
+    val lastWash = snapshot.appointments.filter { it.userId == user?.id && it.status == AppointmentStatus.COMPLETED }.maxByOrNull { it.startAt }?.washId
+    var washId by rememberSaveable { mutableStateOf(lastWash ?: washes.firstOrNull()?.id.orEmpty()) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var photoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) photoUri = uri.toString() }
+    val amount = amountText.toIntOrNull()
+    val missing = buildList {
+        if (washId.isEmpty()) add(stringResource(R.string.ui_missing_wash))
+        if (amount == null || amount !in 1..100_000) add(stringResource(R.string.ui_missing_amount))
+    }
+    LwSheet(onDismiss, locked = loading) {
+        LwSheetTitle(stringResource(R.string.client_receipt_title), stringResource(R.string.ui_receipt_sheet_body), Icons.AutoMirrored.Rounded.ReceiptLong)
+        Text(stringResource(R.string.ui_which_wash), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            washes.forEach { wash -> LwChip(wash.name, wash.id == washId, { washId = wash.id }, enabled = !loading) }
+        }
+        LwTextField(amountText, { amountText = it.filter(Char::isDigit).take(6) }, stringResource(R.string.client_receipt_amount), enabled = !loading,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), suffix = "₽",
+            supporting = amount?.let { stringResource(R.string.ui_receipt_cashback_hint, bonuses(it * snapshot.rulesFor(washes.find { w -> w.id == washId }?.ownerId.orEmpty()).cashbackPercent / 100)) })
+        if (photoUri != null) LwNote(stringResource(R.string.client_receipt_photo_attached), tone = Tone.SUCCESS, icon = Icons.Rounded.CheckCircle)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LwButton(stringResource(if (photoUri == null) R.string.client_receipt_photo_add else R.string.client_receipt_photo_change),
+                { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f), LwButtonStyle.SECONDARY,
+                icon = Icons.Rounded.AddAPhoto, enabled = !loading, height = 48.dp)
+            if (photoUri != null) LwButton(stringResource(R.string.client_receipt_photo_remove), { photoUri = null }, style = LwButtonStyle.GHOST, enabled = !loading, height = 48.dp)
+        }
+        LwErrorText(error)
+        LwButton(stringResource(R.string.client_receipt_send), { amount?.let { onSubmit(washId, it, photoUri) } }, Modifier.fillMaxWidth(),
+            enabled = missing.isEmpty(), loading = loading)
+        LwMissingHint(missing)
     }
 }
 
-private fun networkName(snapshot: AppSnapshot, ownerId: String): String = snapshot.washes.find { it.ownerId == ownerId }?.name?.substringBefore('·')?.trim().orEmpty()
+internal fun networkName(snapshot: AppSnapshot, ownerId: String): String =
+    snapshot.networks.find { it.ownerId == ownerId && it.active }?.name
+        ?: snapshot.washes.find { it.ownerId == ownerId }?.name?.substringBefore('·')?.trim().orEmpty()
 
-private fun bookedServices(snapshot: AppSnapshot, appointment: Appointment): List<BookedService> = appointment.serviceQuotes.ifEmpty {
+internal fun bookedServices(snapshot: AppSnapshot, appointment: Appointment): List<BookedService> = appointment.serviceQuotes.ifEmpty {
     snapshot.services.filter { it.id in appointment.serviceIds }.map { BookedService(it.id, it.name, it.price) }
 }
 
-private fun availableSubscriptionVisits(snapshot: AppSnapshot, subscription: Subscription): Int =
+internal fun availableSubscriptionVisits(snapshot: AppSnapshot, subscription: Subscription): Int =
     (subscription.remainingVisits - snapshot.appointments.count { it.subscriptionId == subscription.id && it.status == AppointmentStatus.EXPECTED }).coerceAtLeast(0)

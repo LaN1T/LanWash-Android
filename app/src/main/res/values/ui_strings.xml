@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Навигация -->
+    <string name="nav_wallet">Кошелёк</string>
+    <string name="nav_today">Сегодня</string>
+    <string name="nav_receipts">Чеки</string>
+
+    <!-- Общее -->
+    <string name="ui_add">Добавить</string>
+    <string name="ui_all">Все</string>
+    <string name="ui_change">Изменить</string>
+    <string name="ui_copy">Скопировать</string>
+    <string name="ui_details">Подробнее</string>
+    <string name="ui_exit">Выйти</string>
+    <string name="ui_stay">Остаться</string>
+    <string name="ui_find">Найти</string>
+    <string name="ui_less">Меньше</string>
+    <string name="ui_more">Больше</string>
+    <string name="ui_saved">Сохранено</string>
+    <string name="ui_route">Маршрут</string>
+    <string name="ui_now">Сейчас</string>
+    <string name="ui_later">Дальше</string>
+    <string name="ui_when">Когда</string>
+    <string name="ui_until">до %1$s</string>
+    <string name="ui_post">Пост %1$d</string>
+    <string name="ui_qr_short">QR</string>
+    <string name="ui_show_qr">Показать QR</string>
+    <string name="ui_missing">Осталось: %1$s</string>
+    <string name="ui_step_of">Шаг %1$d из %2$d · %3$s</string>
+    <string name="ui_next_step">Далее: %1$s</string>
+    <string name="ui_optional_counter">Необязательно · %1$d/%2$d</string>
+    <string name="ui_load_error_body">Не получилось открыть данные на этом телефоне. Попробуйте перезапустить приложение.</string>
+    <string name="ui_pick_account_body">Пароль подошёл к нескольким аккаунтам на этом номере. В какой войти?</string>
+
+    <!-- Чего не хватает, чтобы продолжить -->
+    <string name="ui_missing_name">имя</string>
+    <string name="ui_missing_phone">телефон</string>
+    <string name="ui_missing_password">пароль</string>
+    <string name="ui_missing_strong_password">надёжный пароль</string>
+    <string name="ui_missing_repeat">повтор пароля</string>
+    <string name="ui_missing_consent">согласие</string>
+    <string name="ui_missing_car">машина</string>
+    <string name="ui_missing_service">услуга</string>
+    <string name="ui_missing_time">время</string>
+    <string name="ui_missing_brand">марка</string>
+    <string name="ui_missing_model">модель</string>
+    <string name="ui_missing_plate">госномер</string>
+    <string name="ui_missing_wash">мойка</string>
+    <string name="ui_missing_amount">сумма чека</string>
+    <string name="ui_missing_service_name">название</string>
+    <string name="ui_missing_price">цена</string>
+    <string name="ui_missing_duration">длительность</string>
+    <string name="ui_missing_position">должность</string>
+    <string name="ui_missing_wash_name">название мойки</string>
+    <string name="ui_missing_address">адрес</string>
+    <string name="ui_missing_main_service">основная услуга</string>
+    <string name="ui_missing_service_fields">цена или длительность у услуги</string>
+
+    <!-- Вход -->
+    <string name="ui_new_password">Придумайте пароль</string>
+
+    <!-- Карта -->
+    <string name="ui_filter_free_now">Свободно сейчас</string>
+    <string name="ui_filter_favorites">Избранные</string>
+    <string name="ui_map_unavailable">Карта недоступна в этой сборке — показываем мойки списком.</string>
+    <string name="ui_map_empty_body">Проверьте название или сбросьте фильтр.</string>
+    <string name="ui_your_booking">Ваша запись</string>
+    <string name="ui_free_posts">Свободно %1$d из %2$d</string>
+    <string name="ui_wash_count">%1$d %2$s рядом</string>
+    <string name="ui_wash_count_list">Списком · %1$d %2$s</string>
+
+    <!-- Карточка мойки -->
+    <string name="ui_posts_value">%1$d из %2$d</string>
+    <string name="ui_free_now">свободно сейчас</string>
+    <string name="ui_reviews_count">оценок: %1$d</string>
+    <string name="ui_no_reviews">пока без оценок</string>
+    <string name="ui_your_bonuses_here">Ваши бонусы в этой сети</string>
+    <string name="ui_services_main">Основные услуги</string>
+    <string name="ui_services_extra">Дополнительно</string>
+    <string name="ui_reviews_demo">Демо-отзывы гостей</string>
+
+    <!-- Запись -->
+    <string name="ui_book_step_what">Что и когда</string>
+    <string name="ui_book_step_check">Проверка и оплата</string>
+    <string name="ui_book_subtitle">%1$s · шаг %2$d из 2</string>
+    <string name="ui_add_car_short">Ещё машина</string>
+    <string name="ui_today_short">Сегодня</string>
+    <string name="ui_tomorrow_short">Завтра</string>
+    <string name="ui_no_slots_day">На этот день свободных окон нет — выберите день с зелёной точкой.</string>
+    <string name="ui_post_assigned">Пост назначит мойка. Напомним о визите за 2 часа.</string>
+    <string name="ui_duration_until">%1$s · закончим к %2$s</string>
+    <string name="ui_bonus_spend_title">Списать до %1$s</string>
+    <string name="ui_bonus_spend_body">Доступно %1$s · можно оплатить до %2$d%% стоимости</string>
+    <string name="ui_bonus_will_spend">Спишем %1$s</string>
+    <string name="ui_no_bonus_yet">Бонусов в этой сети пока нет — после оплаты вернём %1$d%% бонусами.</string>
+    <string name="ui_calculation">Расчёт</string>
+    <string name="ui_paid_with_bonuses">Бонусами</string>
+    <string name="ui_cashback_after">Вернём %1$s после оплаты</string>
+    <string name="ui_book_confirm">Записаться · %1$s · %2$s</string>
+    <string name="ui_bonus_reserved">%1$s отложено под эту запись</string>
+
+    <!-- Записи -->
+    <string name="ui_visits_none_upcoming">Предстоящих записей нет</string>
+    <string name="ui_visits_upcoming">Впереди %1$d %2$s</string>
+    <string name="ui_find_wash">Найти мойку</string>
+    <string name="ui_history_empty_body">Завершённые визиты и визиты по чекам появятся здесь.</string>
+    <string name="ui_receipt_cta_title">Бонусы за визит не пришли?</string>
+    <string name="ui_receipt_cta_body">Отправьте чек — сотрудник проверит и начислит</string>
+    <string name="ui_cancel_title">Отменить запись — %1$s?</string>
+    <string name="ui_cancel_bonus_back">%1$s вернутся в кошелёк.</string>
+    <string name="ui_booking_cancelled">Запись отменена — окно свободно для других</string>
+    <string name="ui_at_wash">на месте</string>
+    <string name="ui_details_and_payment">Детали и оплата</string>
+    <string name="ui_subscription_short">Абонемент</string>
+    <string name="ui_repeat">Повторить</string>
+    <string name="ui_repeat_booking">Записаться снова</string>
+    <string name="ui_paid">Оплачено</string>
+    <string name="ui_subscription_not_eligible">Абонемент действует на базовую мойку до 800 ₽ без доп. услуг — для этой записи оплата на месте.</string>
+
+    <!-- Кошелёк -->
+    <string name="ui_wallet_subtitle">Бонусы копятся в каждой сети отдельно</string>
+    <string name="ui_wallet_rule">Бонусами — до %1$d%% мойки · кешбэк %2$d%%</string>
+    <string name="ui_wallet_reserved">%1$s отложено под записи</string>
+    <string name="ui_wallet_expiry">%1$s сгорят %2$s</string>
+    <string name="ui_where_to_spend">Где потратить</string>
+    <string name="ui_subscription_offer_title">10 базовых моек</string>
+    <string name="ui_subscription_left">Осталось %1$d %2$s</string>
+    <string name="ui_subscription_buy_title">Абонемент в «%1$s»</string>
+    <string name="ui_subscription_buy_note">В демо покупка моделируется — деньги не списываются.</string>
+    <string name="ui_subscription_bought">Абонемент оформлен</string>
+    <string name="ui_operations">Операции</string>
+    <string name="ui_send_receipt">Отправить чек</string>
+    <string name="ui_receipt_sheet_body">Сотрудник мойки проверит чек и начислит кешбэк по правилам сети.</string>
+    <string name="ui_which_wash">На какой мойке были</string>
+    <string name="ui_receipt_cashback_hint">После проверки вернём около %1$s</string>
+    <string name="ui_receipt_sent">Чек отправлен на проверку</string>
+
+    <!-- Профиль -->
+    <string name="ui_visits_count">%1$d %2$s</string>
+    <string name="ui_phone_is_login">это ваш логин</string>
+    <string name="ui_phone_login_warning">Входить в приложение нужно будет по новому номеру.</string>
+    <string name="ui_appearance">Оформление</string>
+    <string name="ui_theme_system_short">Системная</string>
+    <string name="ui_logout_business_body">Данные мойки останутся на этом телефоне.</string>
+
+    <!-- QR и сканер -->
+    <string name="ui_brightness_note">Яркость экрана поднята, чтобы сканер прочитал код с первого раза.</string>
+    <string name="ui_scanner_title">Сканер QR</string>
+    <string name="ui_scanner_hint">Наведите на QR в телефоне клиента — подойдёт QR записи или личный</string>
+    <string name="ui_scanner_manual">Не сканируется? Введите код</string>
+
+    <!-- Касса -->
+    <string name="ui_today_at">Сегодня · %1$s</string>
+    <string name="ui_next_car">Следующая машина</string>
+    <string name="ui_to_collect">К оплате %1$s</string>
+    <string name="ui_plus_bonuses">+%1$s</string>
+    <string name="ui_scan_short">Скан</string>
+    <string name="ui_no_more_today">На сегодня всё</string>
+    <string name="ui_no_more_today_body">Новых записей до конца дня нет. Клиента без записи можно провести по его QR.</string>
+    <string name="ui_later_today">Дальше сегодня</string>
+    <string name="ui_done_today">Завершены</string>
+    <string name="ui_one_visit">1 посещение</string>
+    <string name="ui_to_collect_title">Получить с клиента</string>
+    <string name="ui_client_gets">Клиенту вернётся %1$s</string>
+    <string name="ui_subscription_confirm_note">Из абонемента спишется одно посещение. Деньги и бонусы не тратятся.</string>
+    <string name="ui_payment_received_amount">Оплата получена · %1$s</string>
+    <string name="ui_payment_done">Оплата принята, бонусы начислены</string>
+    <string name="ui_receipts_empty_body">Если клиент пришлёт чек, он появится здесь.</string>
+    <string name="ui_receipts_pending">Ждут решения: %1$d</string>
+    <string name="ui_receipt_no_photo">Клиент не приложил фото чека</string>
+    <string name="ui_receipt_will_credit">Начислим %1$s по правилам сети</string>
+    <string name="ui_credit_bonuses">Начислить %1$s</string>
+    <string name="ui_reject_receipt_title">Отклонить чек?</string>
+    <string name="ui_reject_receipt_body">%1$s увидит, что чек отклонён, и сможет отправить его снова с фото.</string>
+
+    <!-- Владелец -->
+    <string name="ui_hello">Добрый день, %1$s</string>
+    <string name="ui_owner_washes_count">%1$d %2$s</string>
+    <string name="ui_average_check">Средний чек %1$s</string>
+    <string name="ui_wash_now">Свободно %1$d из %2$d · записей до конца дня: %3$d</string>
+    <string name="ui_visits_total">Всего %1$d</string>
+    <string name="ui_revenue_30d">Выручка за 30 дней</string>
+    <string name="ui_posts_short">Постов: %1$d</string>
+    <string name="ui_service_hidden">Скрыта от клиентов</string>
+    <string name="ui_service_main">Основная</string>
+    <string name="ui_service_extra">Дополнительная</string>
+    <string name="ui_service_n">Услуга %1$d</string>
+    <string name="ui_service_visible_hint">Выключенную услугу клиенты не увидят, созданные записи сохранятся</string>
+    <string name="ui_price">Цена</string>
+    <string name="ui_price_range">От 1 до 100 000 ₽</string>
+    <string name="ui_duration">Длительность</string>
+    <string name="ui_duration_range">От 5 до 480 минут</string>
+    <string name="ui_price_change_note">Новая цена появится в следующих записях. Уже созданные записи сохранят свою цену.</string>
+    <string name="ui_loyalty_example_title">Клиент моет машину за 1 000 ₽</string>
+    <string name="ui_loyalty_example_gets">Получит %1$s</string>
+    <string name="ui_loyalty_example_body">В следующий раз сможет оплатить ими до %1$s. Если не потратит, бонусы сгорят %2$s.</string>
+    <string name="ui_position_cashier">Кассир</string>
+    <string name="ui_position_operator">Оператор</string>
+    <string name="ui_position_manager">Управляющий</string>
+    <string name="ui_rule_cashback">кешбэк</string>
+    <string name="ui_rule_spend">можно бонусами</string>
+    <string name="ui_rule_days">дней живут</string>
+
+    <!-- Анкета бизнеса -->
+    <string name="ui_apply_step_wash">Мойка</string>
+    <string name="ui_apply_step_services">Услуги и цены</string>
+    <string name="ui_apply_step_brand">Оформление и фото</string>
+    <string name="ui_apply_step_contacts">Контакты и проверка</string>
+    <string name="ui_apply_step_review">Проверка</string>
+    <string name="ui_wash_name_hint">Так мойку увидят клиенты на карте</string>
+    <string name="ui_address_hint">Точку на карте уточнит администратор при проверке</string>
+    <string name="ui_posts_hint">Сколько машин моете одновременно</string>
+    <string name="ui_services_intro">Клиент выбирает одну основную услугу и сколько угодно дополнительных.</string>
+    <string name="ui_preset_basic">Базовая мойка</string>
+    <string name="ui_preset_complex">Комплексная мойка</string>
+    <string name="ui_preset_tires">Чернение шин</string>
+    <string name="ui_preset_vacuum">Пылесос салона</string>
+    <string name="ui_logo_hint">Кадрируем по кругу — так логотип появится на пине карты.</string>
+    <string name="ui_cover_hint">Фото мойки снаружи, 16:9</string>
+    <string name="ui_photos_hint">Пост изнутри и вывеска с адресом — так проверка пройдёт быстрее. Клиенты эти фото не увидят.</string>
+    <string name="ui_contacts_title">Как с вами связаться</string>
+    <string name="ui_check_application">Проверьте заявку</string>
+    <string name="ui_services_count">Услуги: %1$d</string>
+    <string name="ui_logo_yes">логотип есть</string>
+    <string name="ui_cover_yes">шапка есть</string>
+    <string name="ui_photos_count">фото: %1$d</string>
+    <string name="ui_no_photos_warning">Без фото поста и вывески администратор может вернуть заявку.</string>
+    <string name="ui_exit_form_title">Выйти из анкеты?</string>
+    <string name="ui_exit_form_body">Заполненное не сохранится.</string>
+    <string name="ui_my_applications">Мои заявки</string>
+    <string name="ui_my_applications_subtitle">Поданы с этого телефона</string>
+    <string name="ui_application_pending_body">Администратор проверяет адрес, фото и услуги. Решение появится здесь.</string>
+    <string name="ui_owner_login">Вход владельца</string>
+    <string name="ui_temp_password_hint">Это временный пароль — смените его в профиле после первого входа.</string>
+
+    <!-- Администратор -->
+    <string name="ui_applications_waiting">Ждут решения: %1$d</string>
+    <string name="ui_waiting_decision">Ждут · %1$d</string>
+    <string name="ui_decided">Решённые</string>
+    <string name="ui_no_decided">Решённых заявок пока нет</string>
+    <string name="ui_applications_empty_body">Новые заявки от моек появятся здесь.</string>
+    <string name="ui_owner_existing">Действующий владелец</string>
+    <string name="ui_application_no_main_service">Нет основной услуги — на эту мойку нельзя будет записаться.</string>
+    <string name="ui_application_no_photos">Владелец не приложил фото для проверки.</string>
+    <string name="ui_approve_and_publish">Одобрить и опубликовать</string>
+    <string name="ui_reject_hint">Владелец «%1$s» увидит причину и сможет подать заявку заново.</string>
+    <string name="ui_reject_comment">Комментарий владельцу (необязательно)</string>
+    <string name="ui_reason_tax">Проверьте ИНН и данные владельца</string>
+    <string name="ui_reason_address">Адрес не найден</string>
+    <string name="ui_reason_photos">Нет фото поста</string>
+    <string name="ui_reason_duplicate">Мойка уже есть на карте</string>
+    <string name="ui_pick_point_title">Точка на карте</string>
+    <string name="ui_pick_point_unavailable">Без ключа карты выбрать точку не получится — заявку можно только отклонить.</string>
+    <string name="ui_visible_on_map">Видна клиентам на карте</string>
+    <string name="ui_complaints_count">Жалоб: %1$d</string>
+    <string name="ui_unpublish">Снять с карты</string>
+    <string name="ui_unpublish_title">Снять «%1$s» с карты?</string>
+    <string name="ui_unpublish_body">Мойка исчезнет с карты у клиентов. Вернуть публикацию можно в любой момент.</string>
+    <string name="ui_unpublish_bookings">Предстоящих записей: %1$d — они сохранятся.</string>
+    <string name="ui_open_count">Открытые · %1$d</string>
+    <string name="ui_resolved">Решённые</string>
+    <string name="ui_resolve_title">Отметить жалобу решённой?</string>
+    <string name="ui_resolve_body">«%1$s» перейдёт в решённые.</string>
+    <string name="ui_theme_label">Тема</string>
+    <string name="ui_hours_open">открыто</string>
+    <string name="ui_hours_closed">закрыто</string>
+</resources>

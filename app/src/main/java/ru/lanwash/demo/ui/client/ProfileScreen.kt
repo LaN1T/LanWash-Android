@@ -1,24 +1,27 @@
 package ru.lanwash.demo.ui.client
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.BuildConfig
 import ru.lanwash.demo.R
@@ -26,8 +29,9 @@ import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.auth.PasswordField
 import ru.lanwash.demo.ui.auth.PasswordStrength
 import ru.lanwash.demo.ui.auth.PhoneField
-import ru.lanwash.demo.ui.components.AppIconPicker
-import ru.lanwash.demo.ui.components.rememberAppNow
+import ru.lanwash.demo.ui.components.*
+import ru.lanwash.demo.ui.roleIcon
+import ru.lanwash.demo.ui.theme.extendedColors
 
 @Composable
 fun ProfileScreen(
@@ -45,165 +49,169 @@ fun ProfileScreen(
     val user = snapshot.currentUser ?: return
     val cars = snapshot.cars.filter { it.userId == user.id }
     val now = rememberAppNow()
-    val visits = snapshot.completedVisits().count { it.userId == user.id && it.completedAt <= now }
-    var settings by rememberSaveable { mutableStateOf(false) }
-    var passwordDialog by rememberSaveable { mutableStateOf(false) }
-    var nameDialog by rememberSaveable { mutableStateOf(false) }
-    var phoneDialog by rememberSaveable { mutableStateOf(false) }
-    var logoutDialog by rememberSaveable { mutableStateOf(false) }
-    var aboutDialog by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.client_back)) }
-            Text(stringResource(R.string.client_profile_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        }
-        if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(68.dp)) {
-                Box(contentAlignment = Alignment.Center) { Text(user.name.take(1).uppercase(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(user.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(user.role.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (user.role == Role.CLIENT) {
-            OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.client_profile_level), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(stringResource(R.string.client_profile_visits, visits), style = MaterialTheme.typography.labelLarge)
+    val visits = remember(snapshot, user.id, now / 60_000) { snapshot.completedVisits().count { it.userId == user.id && it.completedAt <= now } }
+    var passwordSheet by rememberSaveable { mutableStateOf(false) }
+    var nameSheet by rememberSaveable { mutableStateOf(false) }
+    var phoneSheet by rememberSaveable { mutableStateOf(false) }
+    var logoutSheet by rememberSaveable { mutableStateOf(false) }
+    var aboutSheet by rememberSaveable { mutableStateOf(false) }
+    val dark = MaterialTheme.extendedColors.dark
+
+    Column(Modifier.fillMaxSize()) {
+        LwHeader(stringResource(R.string.client_profile_title), onBack = onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LwCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LwAvatar(user.name, size = 64.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(user.name, style = MaterialTheme.typography.headlineSmall)
+                        Text(displayPhone(user.phone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    LinearProgressIndicator(progress = { (visits % 10) / 10f }, modifier = Modifier.fillMaxWidth().height(5.dp))
-                    Text(stringResource(R.string.client_profile_progress, 10 - visits % 10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LwStatus(user.role.title, Tone.BRAND, icon = roleIcon(user.role))
                 }
-            }
-            ProfileRow(Icons.Default.QrCode, stringResource(R.string.client_qr_personal), stringResource(R.string.client_qr_personal_body), onPersonalQr)
-        }
-        Text(stringResource(R.string.client_personal_data), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedCard(shape = RoundedCornerShape(14.dp)) {
-            Column {
-                ProfileDataRow(Icons.Default.PersonOutline, stringResource(R.string.client_name), user.name) { nameDialog = true }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                ProfileDataRow(Icons.Default.Phone, stringResource(R.string.client_phone), displayPhone(user.phone)) { phoneDialog = true }
                 if (user.role == Role.CLIENT) {
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    ProfileDataRow(Icons.Default.DirectionsCar, stringResource(R.string.client_garage), cars.joinToString(" · ") { it.title }.ifBlank { stringResource(R.string.client_garage_empty) }, onGarage)
-                }
-            }
-        }
-        ProfileRow(Icons.Default.Settings, stringResource(R.string.client_settings), stringResource(R.string.client_settings_body)) { settings = true }
-        ProfileRow(Icons.Default.Info, stringResource(R.string.client_about), stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME)) { aboutDialog = true }
-        Text(stringResource(R.string.client_local_demo), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.height(12.dp))
-    }
-    if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text(stringResource(R.string.client_settings)) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.client_theme), style = MaterialTheme.typography.labelLarge)
-            ThemeMode.entries.forEach { mode ->
-                Surface(onClick = { if (!loading) onTheme(mode) }, enabled = !loading, shape = RoundedCornerShape(10.dp), color = if (mode == snapshot.themeMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = snapshot.themeMode == mode, onClick = { onTheme(mode) }, enabled = !loading)
-                        Text(stringResource(when (mode) { ThemeMode.SYSTEM -> R.string.client_theme_system; ThemeMode.LIGHT -> R.string.client_theme_light; ThemeMode.DARK -> R.string.client_theme_dark }))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.client_profile_level), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.ui_visits_count, visits, plural(visits, "визит", "визита", "визитов")), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary)
                     }
+                    LinearProgressIndicator(progress = { (visits % 10) / 10f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
+                    Text(stringResource(R.string.client_profile_progress, 10 - visits % 10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    val place = when (user.role) {
+                        Role.EMPLOYEE -> {
+                            val employee = snapshot.employees.find { it.userId == user.id }
+                            listOfNotNull(employee?.position, snapshot.washes.find { it.id == user.washId }?.name).joinToString(" · ")
+                        }
+                        Role.OWNER -> {
+                            val ownerId = user.ownerId ?: user.id
+                            val count = snapshot.washes.count { it.ownerId == ownerId }
+                            listOfNotNull(networkName(snapshot, ownerId).takeIf { it.isNotBlank() },
+                                "$count ${plural(count, "мойка", "мойки", "моек")}").joinToString(" · ")
+                        }
+                        else -> stringResource(R.string.business_platform_moderation)
+                    }
+                    if (place.isNotBlank()) LwNote(place, tone = Tone.NEUTRAL, icon = Icons.Rounded.Storefront)
                 }
             }
-            HorizontalDivider()
-            Text(stringResource(R.string.client_app_icon), style = MaterialTheme.typography.labelLarge)
-            AppIconPicker()
-            HorizontalDivider()
-            TextButton(onClick = { settings = false; passwordDialog = true }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Lock, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.client_change_password)) }
-            TextButton(onClick = { settings = false; logoutDialog = true }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.client_logout), color = MaterialTheme.colorScheme.error) }
+            if (user.role == Role.CLIENT) LwGroup {
+                LwListRow(stringResource(R.string.client_qr_personal), subtitle = stringResource(R.string.client_qr_personal_body), icon = Icons.Rounded.QrCode2, onClick = onPersonalQr)
+                LwDivider()
+                LwListRow(stringResource(R.string.client_garage), subtitle = cars.joinToString(" · ") { it.title }.ifBlank { stringResource(R.string.client_garage_empty) },
+                    icon = Icons.Rounded.DirectionsCar, onClick = onGarage)
+            }
+
+            LwSectionTitle(stringResource(R.string.client_personal_data))
+            LwGroup {
+                LwListRow(stringResource(R.string.client_name), subtitle = user.name, icon = Icons.Rounded.Badge, tone = Tone.NEUTRAL, onClick = { nameSheet = true }, enabled = !loading)
+                LwDivider()
+                LwListRow(stringResource(R.string.client_phone), subtitle = displayPhone(user.phone) + " · " + stringResource(R.string.ui_phone_is_login),
+                    icon = Icons.Rounded.Phone, tone = Tone.NEUTRAL, onClick = { phoneSheet = true }, enabled = !loading)
+                LwDivider()
+                LwListRow(stringResource(R.string.client_change_password), icon = Icons.Rounded.Lock, tone = Tone.NEUTRAL, onClick = { passwordSheet = true }, enabled = !loading)
+            }
+
+            LwSectionTitle(stringResource(R.string.ui_appearance))
+            LwCard(spacing = 14.dp) {
+                Text(stringResource(R.string.ui_theme_label), style = MaterialTheme.typography.titleSmall)
+                LwSegmented(listOf(
+                    ThemeMode.SYSTEM to stringResource(R.string.ui_theme_system_short),
+                    ThemeMode.LIGHT to stringResource(R.string.client_theme_light),
+                    ThemeMode.DARK to stringResource(R.string.client_theme_dark),
+                ), snapshot.themeMode, { if (!loading) onTheme(it) })
+                Text(stringResource(R.string.client_app_icon), style = MaterialTheme.typography.titleSmall)
+                AppIconChooser()
+            }
+
+            LwGroup {
+                LwListRow(stringResource(R.string.client_about), subtitle = stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME),
+                    icon = Icons.Rounded.Info, tone = Tone.NEUTRAL, onClick = { aboutSheet = true })
+                LwDivider()
+                LwListRow(stringResource(R.string.client_logout), icon = Icons.AutoMirrored.Rounded.Logout, tone = Tone.ERROR,
+                    titleColor = MaterialTheme.colorScheme.error, onClick = { logoutSheet = true }, enabled = !loading, trailing = {})
+            }
+            Text(stringResource(R.string.client_local_demo), Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onClick = { settings = false }) { Text(stringResource(R.string.client_close)) } })
-    if (nameDialog) {
+    }
+
+    if (nameSheet) {
         var name by rememberSaveable(user.id) { mutableStateOf(user.name) }
-        AlertDialog(onDismissRequest = { if (!loading) nameDialog = false }, title = { Text(stringResource(R.string.client_edit_name)) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), enabled = !loading, singleLine = true, label = { Text(stringResource(R.string.client_name)) }, shape = RoundedCornerShape(14.dp))
-            }
-        }, confirmButton = { TextButton(onClick = { onUpdateProfile(name.trim(), user.phone) { nameDialog = false } }, enabled = !loading && name.trim().length in 2..60) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
-            dismissButton = { TextButton(onClick = { nameDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+        LwSheet({ nameSheet = false }, locked = loading) {
+            LwSheetTitle(stringResource(R.string.client_edit_name))
+            LwTextField(name, { name = it.take(60) }, stringResource(R.string.client_name), enabled = !loading, leadingIcon = Icons.Rounded.Badge)
+            LwErrorText(error)
+            LwButton(stringResource(R.string.client_save), { onUpdateProfile(name.trim(), user.phone) { nameSheet = false } }, Modifier.fillMaxWidth(),
+                enabled = name.trim().length in 2..60 && name.trim() != user.name, loading = loading)
+        }
     }
-    if (phoneDialog) {
+    if (phoneSheet) {
         var phone by rememberSaveable(user.id) { mutableStateOf(user.phone.filter(Char::isDigit).takeLast(10)) }
-        AlertDialog(onDismissRequest = { if (!loading) phoneDialog = false }, title = { Text(stringResource(R.string.client_edit_phone)) }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-                PhoneField(phone, { phone = it }, enabled = !loading)
-            }
-        }, confirmButton = { TextButton(onClick = { onUpdateProfile(user.name, "+7$phone") { phoneDialog = false } }, enabled = !loading && phone.length == 10) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
-            dismissButton = { TextButton(onClick = { phoneDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
-    }
-    if (passwordDialog) ChangePasswordDialog(loading, error, onDismiss = { passwordDialog = false }, onSave = { current, new -> onChangePassword(current, new) { passwordDialog = false } })
-    if (aboutDialog) {
-        val darkTheme = when (snapshot.themeMode) {
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        LwSheet({ phoneSheet = false }, locked = loading) {
+            LwSheetTitle(stringResource(R.string.client_edit_phone), stringResource(R.string.ui_phone_login_warning), Icons.Rounded.Phone)
+            PhoneField(phone, { phone = it }, enabled = !loading)
+            LwErrorText(error)
+            LwButton(stringResource(R.string.client_save), { onUpdateProfile(user.name, "+7$phone") { phoneSheet = false } }, Modifier.fillMaxWidth(),
+                enabled = phone.length == 10 && "+7$phone" != user.phone, loading = loading)
         }
-        AlertDialog(onDismissRequest = { aboutDialog = false }, text = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(painterResource(if (darkTheme) R.drawable.lw_logo_circle_dark else R.drawable.lw_logo_circle), stringResource(R.string.client_brand_name), Modifier.size(84.dp))
-                Text(stringResource(R.string.client_brand_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.client_about_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }, confirmButton = { TextButton(onClick = { aboutDialog = false }) { Text(stringResource(R.string.client_close)) } })
     }
-    if (logoutDialog) AlertDialog(onDismissRequest = { if (!loading) logoutDialog = false }, title = { Text(stringResource(R.string.client_logout_title)) }, text = { Text(stringResource(R.string.client_logout_body)) },
-        confirmButton = { TextButton(onClick = onLogout, enabled = !loading) { Text(stringResource(R.string.client_logout)) } },
-        dismissButton = { TextButton(onClick = { logoutDialog = false }, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
+    if (passwordSheet) ChangePasswordSheet(loading, error, onDismiss = { passwordSheet = false },
+        onSave = { current, new -> onChangePassword(current, new) { passwordSheet = false } })
+    if (aboutSheet) LwSheet({ aboutSheet = false }) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painterResource(if (dark) R.drawable.lw_logo_circle_dark else R.drawable.lw_logo_circle), stringResource(R.string.client_brand_name), Modifier.size(88.dp))
+            Text(stringResource(R.string.client_brand_name), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.client_about_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.client_about_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+    if (logoutSheet) LwConfirmSheet(
+        title = stringResource(R.string.client_logout_title),
+        body = stringResource(if (user.role == Role.CLIENT) R.string.client_logout_body else R.string.ui_logout_business_body),
+        confirm = stringResource(R.string.client_logout), onConfirm = onLogout, onDismiss = { logoutSheet = false },
+        destructive = true, loading = loading, icon = Icons.AutoMirrored.Rounded.Logout)
 }
 
 @Composable
-private fun ProfileRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, shape = RoundedCornerShape(14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+private fun AppIconChooser() {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf(AppIconSwitcher.current(context)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppIcon.entries.forEach { icon ->
+            val on = icon == selected
+            Surface(onClick = { AppIconSwitcher.request(context, icon); selected = icon }, modifier = Modifier.weight(1f).semantics { this.selected = on },
+                shape = RoundedCornerShape(20.dp), color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (on) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null) {
+                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Image(painterResource(icon.previewRes), null, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
+                    Text(stringResource(icon.labelRes), style = MaterialTheme.typography.labelSmall)
+                }
             }
-            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    Text(stringResource(R.string.client_app_icon_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun ProfileDataRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit) {
-    Surface(onClick = onClick) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.titleSmall)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+private fun ChangePasswordSheet(loading: Boolean, error: String?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    LwSheet(onDismiss, locked = loading) {
+        LwSheetTitle(stringResource(R.string.client_change_password), icon = Icons.Rounded.Lock)
+        PasswordField(current, { current = it }, stringResource(R.string.client_current_password), enabled = !loading)
+        PasswordField(password, { password = it }, stringResource(R.string.client_new_password), enabled = !loading)
+        PasswordStrength(password)
+        PasswordField(repeat, { repeat = it }, stringResource(R.string.client_repeat_password), enabled = !loading, mismatch = repeat.isNotEmpty() && repeat != password)
+        LwErrorText(error)
+        LwButton(stringResource(R.string.client_save), { onSave(current, password) }, Modifier.fillMaxWidth(),
+            enabled = current.isNotEmpty() && isValidPassword(password) && password == repeat, loading = loading)
     }
 }
 
-@Composable
-private fun ChangePasswordDialog(loading: Boolean, error: String?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var current by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var repeat by rememberSaveable { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { if (!loading) onDismiss() }, title = { Text(stringResource(R.string.client_change_password)) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            PasswordField(current, { current = it }, stringResource(R.string.client_current_password), enabled = !loading)
-            PasswordField(password, { password = it }, stringResource(R.string.client_new_password), enabled = !loading)
-            PasswordStrength(password)
-            PasswordField(repeat, { repeat = it }, stringResource(R.string.client_repeat_password), enabled = !loading, mismatch = repeat.isNotEmpty() && repeat != password)
-            if (repeat.isNotEmpty()) Text(stringResource(if (password == repeat) R.string.client_password_match else R.string.client_password_mismatch), color = if (password == repeat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-    }, confirmButton = { TextButton(onClick = { onSave(current, password) }, enabled = !loading && current.isNotEmpty() && isValidPassword(password) && password == repeat) { Text(stringResource(if (loading) R.string.client_loading else R.string.client_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text(stringResource(R.string.client_cancel)) } })
-}
-
-private fun displayPhone(phone: String): String {
+internal fun displayPhone(phone: String): String {
     val digits = phone.filter(Char::isDigit).takeLast(10)
     return if (digits.length == 10) "+7 (${digits.take(3)}) ${digits.substring(3, 6)}-${digits.substring(6, 8)}-${digits.takeLast(2)}" else phone
 }
