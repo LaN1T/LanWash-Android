@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -216,6 +217,29 @@ fun LwButton(
     }
 }
 
+/**
+ * Две кнопки в ряд. На узком экране или при крупном системном шрифте встают друг под другом,
+ * чтобы подписи не сжимались до «Зап…» или одной точки. [equal] — делить ширину поровну.
+ */
+@Composable
+fun LwButtonPair(
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    equal: Boolean = true,
+    minRowWidth: Dp = 300.dp,
+) {
+    BoxWithConstraints(modifier) {
+        if (maxWidth / LocalDensity.current.fontScale < minRowWidth) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            first(Modifier.weight(1f))
+            second(if (equal) Modifier.weight(1f) else Modifier)
+        }
+    }
+}
+
 @Composable
 fun LwPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) =
     LwButton(text, onClick, modifier, LwButtonStyle.PRIMARY, enabled, icon = icon)
@@ -372,6 +396,9 @@ fun LwListRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    titleMaxLines: Int = Int.MAX_VALUE,
+    subtitleMaxLines: Int = Int.MAX_VALUE,
+    below: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -384,8 +411,10 @@ fun LwListRow(
             icon != null -> LwIconTile(icon, tone = tone)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = titleColor)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = titleColor, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
+            if (below != null) Box(Modifier.padding(top = 4.dp)) { below() }
         }
         when {
             trailing != null -> trailing()

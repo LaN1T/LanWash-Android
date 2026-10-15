@@ -264,4 +264,5 @@
     <string name="ui_theme_label">Тема</string>
     <string name="ui_hours_open">открыто</string>
     <string name="ui_hours_closed">закрыто</string>
+    <string name="ui_receipt_badge">По чеку</string>
 </resources>

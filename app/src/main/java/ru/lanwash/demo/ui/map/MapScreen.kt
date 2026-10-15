@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,9 +135,12 @@ fun MapScreen(
     }
     val nightMode = isAppInDarkTheme(snapshot.themeMode)
 
+    // Высота верхнего слоя зависит от системного шрифта, поэтому отступ списка берём из замера, а не константой.
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(140.dp + if (upcoming != null) 72.dp else 0.dp) }
     Box(Modifier.fillMaxSize()) {
         if (listMode || !mapAvailable) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 140.dp + if (upcoming != null) 72.dp else 0.dp, bottom = 24.dp),
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +192,8 @@ fun MapScreen(
         }
 
         // Верхний слой: поиск, фильтры и ближайшая запись — одинаково над картой и над списком.
-        Column(Modifier.fillMaxWidth().background(if (listMode || !mapAvailable) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent)
+        Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+            .background(if (listMode || !mapAvailable) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SearchPill(query, { query = it }, Modifier.weight(1f))
@@ -278,10 +284,11 @@ private fun WashCard(wash: Wash, rules: LoyaltyRules, favorite: Boolean, onFavor
                 if (rules.cashbackPercent > 0) LwStatus(stringResource(R.string.map_cashback, rules.cashbackPercent), Tone.BRAND, icon = Icons.Rounded.Redeem)
                 if (wash.hours.contains("руглосуточно")) LwStatus("24/7", Tone.NEUTRAL, icon = Icons.Rounded.Schedule)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LwButton(stringResource(R.string.book_wash), onBook, Modifier.weight(1f), height = 50.dp)
-                LwButton(stringResource(R.string.ui_details), onDetails, style = LwButtonStyle.SECONDARY, height = 50.dp)
-            }
+            LwButtonPair(
+                { LwButton(stringResource(R.string.book_wash), onBook, it, height = 50.dp) },
+                { LwButton(stringResource(R.string.ui_details), onDetails, it, LwButtonStyle.SECONDARY, height = 50.dp) },
+                equal = false,
+            )
         }
     }
 }

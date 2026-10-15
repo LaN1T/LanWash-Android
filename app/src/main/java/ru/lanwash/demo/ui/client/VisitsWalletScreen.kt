@@ -170,6 +170,7 @@ private fun pluralUpcoming(count: Int): String = stringResource(R.string.ui_visi
 private val monthFormat = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("ru-RU"))
 private fun monthTitle(time: Long): String = Instant.ofEpochMilli(time).atZone(WashTime.zone).format(monthFormat).replaceFirstChar { it.titlecase(Locale.forLanguageTag("ru-RU")) }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NextVisitHero(snapshot: AppSnapshot, appointment: Appointment, now: Long, onQr: () -> Unit, onDetails: () -> Unit, onCancel: () -> Unit, onRoute: () -> Unit) {
     val wash = snapshot.washes.find { it.id == appointment.washId }
@@ -181,22 +182,25 @@ private fun NextVisitHero(snapshot: AppSnapshot, appointment: Appointment, now: 
             Text(wash?.name.orEmpty(), style = MaterialTheme.typography.titleLarge)
             Text(bookedServices(snapshot, appointment).joinToString(" + ") { it.name } + " · " + stringResource(R.string.ui_post, appointment.post),
                 style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .88f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (appointment.carPlate.isNotBlank()) RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
-                Spacer(Modifier.weight(1f))
+            // На узком экране сумма уходит под номер целиком, а не рвётся на «1 80 / 0 ₽».
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (appointment.carPlate.isNotBlank()) RegistrationPlate(appointment.carPlate, appointment.carRegion, Modifier.align(Alignment.CenterVertically), compact = true)
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else money(quote.moneyPaid), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.ui_at_wash), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .8f))
+                    Text(if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else money(quote.moneyPaid), style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.ui_at_wash), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .8f), maxLines = 1)
                 }
             }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LwButton(stringResource(R.string.qr_title), onQr, Modifier.weight(1f), LwButtonStyle.ON_HERO, icon = Icons.Rounded.QrCode2, height = 50.dp)
-                LwButton(stringResource(R.string.ui_route), onRoute, style = LwButtonStyle.ON_HERO_SOFT, icon = Icons.Rounded.Directions, height = 50.dp)
-            }
+            LwButtonPair(
+                { LwButton(stringResource(R.string.qr_title), onQr, it, LwButtonStyle.ON_HERO, icon = Icons.Rounded.QrCode2, height = 50.dp) },
+                { LwButton(stringResource(R.string.ui_route), onRoute, it, LwButtonStyle.ON_HERO_SOFT, icon = Icons.Rounded.Directions, height = 50.dp) },
+                Modifier.padding(top = 6.dp),
+                equal = false,
+            )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onDetails) { Text(stringResource(R.string.ui_details_and_payment)) }
-            TextButton(onCancel) { Text(stringResource(R.string.client_cancel_booking), color = MaterialTheme.colorScheme.error) }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onDetails) { Text(stringResource(R.string.ui_details_and_payment), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            TextButton(onCancel) { Text(stringResource(R.string.client_cancel_booking), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -209,9 +213,29 @@ private fun AppointmentRow(snapshot: AppSnapshot, appointment: Appointment, now:
         title = relativeDayTime(appointment.startAt),
         subtitle = listOfNotNull(wash?.name, appointment.carTitle.takeIf { it.isNotBlank() }).joinToString(" · "),
         leading = { DateBadge(appointment.startAt) },
-        trailing = { Text(if (appointment.subscriptionId != null) stringResource(R.string.ui_subscription_short) else money(quote.moneyPaid), style = MaterialTheme.typography.titleSmall) },
+        trailing = {},
         onClick = onClick,
+        titleMaxLines = 1,
+        subtitleMaxLines = 1,
+        below = {
+            RowMeta({ AppointmentBadge(appointment.status) },
+                if (appointment.subscriptionId != null) stringResource(R.string.ui_subscription_short) else money(quote.moneyPaid))
+        },
     )
+}
+
+/** Нижняя строка записи: статус слева, сумма и кешбэк справа; при нехватке ширины сумма уходит на новую строку. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RowMeta(badge: @Composable () -> Unit, amount: String?, cashback: Int = 0) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        badge()
+        if (amount != null) Column(horizontalAlignment = Alignment.End) {
+            Text(amount, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            if (cashback > 0) Text("+" + bonuses(cashback), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.success,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
@@ -239,21 +263,21 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
     val paid = receipt?.moneyPaid ?: appointment?.moneyPaid ?: 0
     val cashback = receipt?.cashback ?: appointment?.cashback ?: 0
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // Статус и сумма живут под подзаголовком, а не справа: иначе чип «Отменено» съедает ширину
+        // названия и длинное слово вроде «Комплексная» рвётся посимвольно. Название — в одну строку.
         LwListRow(
             title = title,
             subtitle = listOfNotNull(clientDate(entry.time), wash?.name?.substringAfter("·")?.trim()).joinToString(" · "),
             leading = { DateBadge(entry.time) },
-            trailing = {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (cancelled) LwStatus(stringResource(R.string.client_status_canceled), Tone.NEUTRAL)
-                    else {
-                        Text(money(paid), style = MaterialTheme.typography.titleSmall)
-                        if (cashback > 0) Text("+" + bonuses(cashback), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.extendedColors.success)
-                    }
-                }
-            },
+            trailing = {},
             onClick = if (appointment != null) onOpen else null,
             modifier = Modifier.weight(1f),
+            titleMaxLines = 1,
+            subtitleMaxLines = 1,
+            below = {
+                RowMeta({ appointment?.let { AppointmentBadge(it.status) } ?: LwStatus(stringResource(R.string.ui_receipt_badge), Tone.BRAND, icon = Icons.Rounded.Receipt) },
+                    if (cancelled) null else money(paid), cashback)
+            },
         )
         if (wash?.published == true) IconButton(onRepeat, Modifier.padding(end = 8.dp)) {
             Icon(Icons.Rounded.Replay, stringResource(R.string.ui_repeat), tint = MaterialTheme.colorScheme.primary)
