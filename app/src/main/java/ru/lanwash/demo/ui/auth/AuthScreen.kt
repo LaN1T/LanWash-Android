@@ -31,6 +31,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ru.lanwash.demo.BuildConfig
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.Role
 import ru.lanwash.demo.domain.isValidPassword
@@ -99,19 +100,22 @@ fun AuthScreen(
             }
         }
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-16).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.client_demo_title), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.client_demo_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Четыре кнопки демо-входа есть только в demo-сборке: в prod нет встроенных аккаунтов.
+            if (BuildConfig.DEMO) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.client_demo_title), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.client_demo_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DemoTile(Role.CLIENT, Icons.Rounded.DirectionsCar, R.string.client_role_customer, R.string.client_demo_customer, Modifier.weight(1f), !loading, onDemo)
-                DemoTile(Role.EMPLOYEE, Icons.Rounded.QrCodeScanner, R.string.client_role_employee, R.string.client_demo_employee, Modifier.weight(1f), !loading, onDemo)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DemoTile(Role.OWNER, Icons.Rounded.Insights, R.string.client_role_owner, R.string.client_demo_owner, Modifier.weight(1f), !loading, onDemo)
-                DemoTile(Role.ADMIN, Icons.Rounded.AdminPanelSettings, R.string.client_role_admin, R.string.client_demo_admin, Modifier.weight(1f), !loading, onDemo)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DemoTile(Role.CLIENT, Icons.Rounded.DirectionsCar, R.string.client_role_customer, R.string.client_demo_customer, Modifier.weight(1f), !loading, onDemo)
+                    DemoTile(Role.EMPLOYEE, Icons.Rounded.QrCodeScanner, R.string.client_role_employee, R.string.client_demo_employee, Modifier.weight(1f), !loading, onDemo)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DemoTile(Role.OWNER, Icons.Rounded.Insights, R.string.client_role_owner, R.string.client_demo_owner, Modifier.weight(1f), !loading, onDemo)
+                    DemoTile(Role.ADMIN, Icons.Rounded.AdminPanelSettings, R.string.client_role_admin, R.string.client_demo_admin, Modifier.weight(1f), !loading, onDemo)
+                }
             }
             LwCard(Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onBusiness, enabled = !loading, color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {

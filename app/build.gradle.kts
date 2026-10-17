@@ -17,11 +17,12 @@ android {
     namespace = "ru.lanwash.demo"
     compileSdk = 35
     defaultConfig {
-        applicationId = "ru.lanwash.demo.redesign"
+        // Боевой идентификатор для RuStore. После первой публикации его нельзя менять.
+        applicationId = "ru.lanwash.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0-demo"
+        versionCode = 4
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "MAPKIT_API_KEY", "\"$mapkitApiKey\"")
     }
@@ -32,8 +33,23 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildTypes {
         debug {
-            // QA-сборка рядом с установленной версией: ./gradlew :app:assembleDebug -PqaSuffix=.qa
+            // QA-сборка рядом с установленной версией: ./gradlew :app:assembleDemoDebug -PqaSuffix=.qa
             providers.gradleProperty("qaSuffix").orNull?.let { applicationIdSuffix = it }
+        }
+    }
+    // Две версии из одного кода. Отличаются только начальными данными (src/demo и src/prod, SeedData)
+    // и четырьмя кнопками демо-входа (BuildConfig.DEMO). Иконка demo с меткой, имя «LanWash Demo».
+    flavorDimensions += "data"
+    productFlavors {
+        create("demo") {
+            dimension = "data"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-demo"
+            buildConfigField("boolean", "DEMO", "true")
+        }
+        create("prod") {
+            dimension = "data"
+            buildConfigField("boolean", "DEMO", "false")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -42,7 +58,7 @@ android {
 }
 android.applicationVariants.configureEach {
     outputs.configureEach {
-        if (this is com.android.build.gradle.internal.api.ApkVariantOutputImpl) outputFileName = "lanwash.apk"
+        if (this is com.android.build.gradle.internal.api.ApkVariantOutputImpl) outputFileName = "lanwash-${flavorName}-${buildType.name}.apk"
     }
 }
 kapt { correctErrorTypes = true; arguments { arg("room.schemaLocation", "$projectDir/schemas") } }

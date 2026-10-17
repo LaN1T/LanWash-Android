@@ -142,7 +142,7 @@ fun MapScreen(
         if (listMode || !mapAvailable) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
+                if (snapshot.washes.any { it.published }) item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ui_wash_count, visible.size, plural(visible.size, "мойка", "мойки", "моек")), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         if (mapAvailable) TextButton({ listMode = false }) {
@@ -151,7 +151,10 @@ fun MapScreen(
                     }
                 }
                 if (!mapAvailable) item { LwNote(stringResource(R.string.ui_map_unavailable), tone = Tone.NEUTRAL, icon = Icons.Rounded.Info) }
-                if (visible.isEmpty()) item {
+                // Пустой каталог (prod до подключения моек) — не «ничего не найдено», а честное «скоро появятся».
+                if (snapshot.washes.none { it.published }) item {
+                    LwEmptyState(Icons.Rounded.LocalCarWash, stringResource(R.string.ui_catalog_empty_title), body = stringResource(R.string.ui_catalog_empty_body))
+                } else if (visible.isEmpty()) item {
                     LwEmptyState(Icons.Rounded.SearchOff, stringResource(R.string.map_no_results), body = stringResource(R.string.ui_map_empty_body),
                         action = stringResource(R.string.map_clear), onAction = { query = ""; filter = WashFilter.ALL })
                 }

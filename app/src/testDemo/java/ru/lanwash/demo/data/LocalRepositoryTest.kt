@@ -54,7 +54,7 @@ class LocalRepositoryTest {
     private suspend fun data(): AppSnapshot = repo.snapshot.first { it.ready }
     private suspend fun createRepository(testStorage: DemoStorage = storage): LocalLanWashRepository {
         repositories.forEach { it.close() }
-        return LocalLanWashRepository(testStorage, settings, clock).also { repositories += it }
+        return LocalLanWashRepository(testStorage, settings, DemoSeedData(), clock).also { repositories += it }
     }
 
     @Test fun seedIncludesClassicWashesAndFourRoles() = runBlocking {

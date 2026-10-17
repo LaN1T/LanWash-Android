@@ -56,7 +56,7 @@ class CsvExportTest {
             ready = true,
         )
         storage.save(PersistentState(fixture, emptyList()))
-        repository = LocalLanWashRepository(storage, settings)
+        repository = LocalLanWashRepository(storage, settings, DemoSeedData())
         withTimeout(30_000) { repository.snapshot.first { it.ready } }
     }
 

@@ -31,6 +31,7 @@ import ru.lanwash.demo.domain.*
 class LocalLanWashRepository @Inject constructor(
     private val storage: DemoStorage,
     private val settings: SettingsStore,
+    private val seed: SeedData,
     private val clock: AppClock = AppClock(),
 ) : LanWashRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -48,17 +49,19 @@ class LocalLanWashRepository @Inject constructor(
             try {
                 mutex.withLock {
                     val stored = storage.load()
-                    if (stored.snapshot.users.isEmpty()) {
-                        val seeded = SnapshotMaintenance.refresh(DemoData.create(clock.now()), clock.now())
-                        val passwords = seeded.users.map { PasswordHasher.create(it.id, DemoData.DEMO_PASSWORD) }
+                    val password = seed.builtInPassword
+                    // Пустая база — первый запуск. В prod без моек в каталоге она остаётся пустой, и пересоздать её безопасно.
+                    if (stored.snapshot.users.isEmpty() && stored.snapshot.washes.isEmpty() && stored.snapshot.washApplications.isEmpty()) {
+                        val seeded = SnapshotMaintenance.refresh(seed.create(clock.now()), clock.now())
+                        val passwords = password?.let { value -> seeded.users.map { PasswordHasher.create(it.id, value) } }.orEmpty()
                         storage.save(PersistentState(seeded, passwords))
                         credentials = passwords
                         state.value = seeded
                     } else {
-                        val fresh = SnapshotMaintenance.refresh(DemoAccounts.complete(stored.snapshot), clock.now())
-                        val repairedCredentials = stored.credentials + fresh.users.filter { user ->
-                            user.id in DemoAccounts.repairedIdentityIds && stored.credentials.none { it.userId == user.id }
-                        }.map { PasswordHasher.create(it.id, DemoData.DEMO_PASSWORD) }
+                        val fresh = SnapshotMaintenance.refresh(seed.complete(stored.snapshot), clock.now())
+                        val repairedCredentials = stored.credentials + if (password == null) emptyList() else fresh.users.filter { user ->
+                            user.id in seed.repairedIdentityIds && stored.credentials.none { it.userId == user.id }
+                        }.map { PasswordHasher.create(it.id, password) }
                         if (fresh != stored.snapshot || repairedCredentials != stored.credentials)
                             storage.save(PersistentState(fresh, repairedCredentials))
                         credentials = repairedCredentials

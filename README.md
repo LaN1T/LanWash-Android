@@ -1,6 +1,6 @@
 # LanWash · Android
 
-Нативный демонстрационный прототип на Kotlin для Android 8.0+. Бизнес-данные локальные; карта Яндекс MapKit загружает тайлы из интернета.
+Нативное приложение на Kotlin для Android 8.0+: поиск автомоек, онлайн-запись и бонусы. Бизнес-данные хранятся на устройстве; карта Яндекс MapKit загружает тайлы из интернета.
 Отдельный репозиторий: исходный Flutter-проект не используется и не изменяется.
 
 ## Запуск
@@ -10,10 +10,29 @@
 Для терминала укажите `JAVA_HOME` и путь к SDK в `local.properties` (`sdk.dir=...`).
 
 ```bash
-./gradlew assembleDebug testDebugUnitTest lintDebug
+./scripts/check.sh
 ```
 
-Собранный файл: `app/build/outputs/apk/debug/lanwash.apk`, имя в меню приложений — «LanWash».
+## Две версии: demo и prod
+
+Обе собираются из одного кода (`app/src/main`) через product flavors. Отличаются только двумя вещами:
+
+| | demo («LanWash Demo») | prod («LanWash», RuStore) |
+| --- | --- | --- |
+| applicationId | `ru.lanwash.app.debug` — ставится рядом с prod | `ru.lanwash.app` |
+| Мойки и данные при первом запуске | демо-мойки, аккаунты четырёх ролей, история визитов (`app/src/demo`) | каталог моек из `app/src/prod/assets/washes.json`, без встроенных аккаунтов (`app/src/prod`) |
+| Экран входа | четыре кнопки демо-входа | без них (`BuildConfig.DEMO = false`) |
+| Иконка | с оранжевой меткой DEMO | обычная |
+
+Экраны, запись, бонусы, история и остальная логика общие. Точка различия в коде — интерфейс `SeedData` (`app/src/main/java/ru/lanwash/demo/data/SeedData.kt`). Формат каталога описан в [CATALOG.md](docs/CATALOG.md); пока каталог пуст, prod показывает «Мойки скоро появятся».
+
+| Задача | Команда | Файл |
+| --- | --- | --- |
+| Демо для защиты | `./gradlew assembleDemoDebug` | `app/build/outputs/apk/demo/debug/lanwash-demo-debug.apk` |
+| Проверка prod | `./gradlew assembleProdDebug` | `app/build/outputs/apk/prod/debug/lanwash-prod-debug.apk` |
+| Тесты | `./gradlew testDemoDebugUnitTest testProdDebugUnitTest` | тесты с демо-данными лежат в `app/src/testDemo` |
+
+## Демо-аккаунты (только demo)
 
 Вход без ввода пароля: четыре демо-аккаунта на экране авторизации.
 Можно также использовать телефон из таблицы и пароль `LanWash2026!`:
@@ -45,7 +64,7 @@
 
 ## Архитектура и данные
 
-`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализация репозитория.
+`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализация репозитория; начальные данные — `SeedData` с реализациями `DemoSeedData` (src/demo) и `CatalogSeedData` (src/prod).
 
 - Обновление базы с версии 3 сохраняет данные (миграция 3→4 добавляет таблицу сетей); пересоздаются только схемы 1–2.
 - Room хранит пользователей, филиалы, услуги, автомобили, записи, бонусные партии, журнал, заявки на подключение, жалобы, сотрудников, чеки, абонементы и сети моек. Изменения агрегата выполняются одной транзакцией под Mutex.
@@ -74,7 +93,7 @@
 
 ## Проверка
 
-Сборка, unit-тесты и Lint проходят (`./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`). Сценарии на физическом устройстве и границы проверки описаны в [VERIFICATION.md](docs/VERIFICATION.md).
+Сборка, unit-тесты и Lint обеих версий проходят (`./scripts/check.sh`). Сценарии на физическом устройстве и границы проверки описаны в [VERIFICATION.md](docs/VERIFICATION.md).
 
 ## Источники и лицензии
 

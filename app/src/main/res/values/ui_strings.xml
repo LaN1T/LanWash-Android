@@ -265,4 +265,6 @@
     <string name="ui_hours_open">открыто</string>
     <string name="ui_hours_closed">закрыто</string>
     <string name="ui_receipt_badge">По чеку</string>
+    <string name="ui_catalog_empty_title">Мойки скоро появятся</string>
+    <string name="ui_catalog_empty_body">Мы подключаем мойки в вашем городе. Владеете мойкой? Подайте заявку на экране входа — «Для бизнеса».</string>
 </resources>

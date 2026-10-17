@@ -26,7 +26,7 @@
     <string name="client_demo_owner">Сеть «Чистый город»</string>
     <string name="client_demo_employee">Анна · кассир</string>
     <string name="client_demo_admin">Модерация платформы</string>
-    <string name="client_local_demo">Локальное демо · данные на устройстве</string>
+    <string name="client_local_demo">Данные хранятся на этом устройстве</string>
     <string name="client_loading">Подождите…</string>
     <string name="client_password_empty">Придумайте пароль</string>
     <string name="client_password_weak">Слабый пароль</string>
