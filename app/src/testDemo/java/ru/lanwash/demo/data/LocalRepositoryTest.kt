@@ -57,6 +57,14 @@ class LocalRepositoryTest {
         return LocalLanWashRepository(testStorage, settings, DemoSeedData(), clock).also { repositories += it }
     }
 
+    @Test fun reviewsAreNewestFirstAndSurviveRestart() = runBlocking {
+        val reviews = repo.reviews("arbat")
+        assertTrue(reviews.isNotEmpty())
+        assertEquals(reviews.sortedByDescending { it.createdAt }, reviews)
+        assertTrue(repo.reviews("aqua").isEmpty())
+        assertEquals(reviews, createRepository().reviews("arbat"))
+    }
+
     @Test fun seedIncludesClassicWashesAndFourRoles() = runBlocking {
         val snapshot = data()
         assertTrue(snapshot.washes.isNotEmpty())

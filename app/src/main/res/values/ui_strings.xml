@@ -77,7 +77,6 @@
     <string name="ui_your_bonuses_here">Ваши бонусы в этой сети</string>
     <string name="ui_services_main">Основные услуги</string>
     <string name="ui_services_extra">Дополнительно</string>
-    <string name="ui_reviews_demo">Демо-отзывы гостей</string>
 
     <!-- Запись -->
     <string name="ui_book_step_what">Что и когда</string>
@@ -267,4 +266,17 @@
     <string name="ui_receipt_badge">По чеку</string>
     <string name="ui_catalog_empty_title">Мойки скоро появятся</string>
     <string name="ui_catalog_empty_body">Мы подключаем мойки в вашем городе. Владеете мойкой? Подайте заявку на экране входа — «Для бизнеса».</string>
+    <string name="ui_reviews_all">Все %1$d</string>
+    <string name="ui_reviews_collapse">Свернуть</string>
+    <string name="ui_reviews_empty">Пока нет отзывов — станьте первым</string>
+    <string name="ui_reviews_error_title">Не удалось загрузить отзывы</string>
+    <string name="ui_reviews_error_body">Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="ui_reviews_more">ещё</string>
+    <string name="ui_reviews_less">свернуть</string>
+    <string name="ui_reviews_stars">Оценка %1$s из 5</string>
+    <string name="ui_ratings_total">%1$d %2$s</string>
+    <string name="ui_retry">Повторить</string>
+    <string name="ui_today">Сегодня</string>
+    <string name="ui_yesterday">Вчера</string>
+    <string name="ui_days_ago">%1$d %2$s назад</string>
 </resources>

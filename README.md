@@ -20,7 +20,7 @@
 | | demo («LanWash Demo») | prod («LanWash», RuStore) |
 | --- | --- | --- |
 | applicationId | `ru.lanwash.app.debug` — ставится рядом с prod | `ru.lanwash.app` |
-| Мойки и данные при первом запуске | демо-мойки, аккаунты четырёх ролей, история визитов (`app/src/demo`) | каталог моек из `app/src/prod/assets/washes.json`, без встроенных аккаунтов (`app/src/prod`) |
+| Мойки и данные при первом запуске | демо-мойки, аккаунты четырёх ролей, история визитов, демо-отзывы (`app/src/demo`) | каталог моек и отзывов из `app/src/prod/assets/washes.json`, без встроенных аккаунтов (`app/src/prod`) |
 | Экран входа | четыре кнопки демо-входа | без них (`BuildConfig.DEMO = false`) |
 | Иконка | с оранжевой меткой DEMO | обычная |
 

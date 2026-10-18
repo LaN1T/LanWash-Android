@@ -331,7 +331,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 composable("wash/{washId}") { e ->
                     val id = e.arguments?.getString("washId").orEmpty()
                     WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") },
-                        favorite = id in favoriteWashIds, onToggleFavorite = { vm.action { toggleFavorite(id) } })
+                        favorite = id in favoriteWashIds, onToggleFavorite = { vm.action { toggleFavorite(id) } }, loadReviews = vm::reviews)
                 }
                 composable("booking/{washId}") { e ->
                     BookingScreen(snapshot = state, washId = e.arguments?.getString("washId").orEmpty(), createdBookingId = bookingId,

@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import ru.lanwash.demo.domain.AppSnapshot
 import ru.lanwash.demo.domain.LoyaltyRules
+import ru.lanwash.demo.domain.Review
 import ru.lanwash.demo.domain.Service
 import ru.lanwash.demo.domain.Wash
 
@@ -21,6 +22,7 @@ data class WashCatalog(
     val washes: List<Wash> = emptyList(),
     val services: List<Service> = emptyList(),
     val rules: List<LoyaltyRules> = emptyList(),
+    val reviews: List<Review> = emptyList(),
 ) {
     /** Каталог — источник правды для своих моек: записи с теми же id заменяются, остальные данные не трогаются. */
     fun applyTo(snapshot: AppSnapshot): AppSnapshot {
@@ -30,6 +32,7 @@ data class WashCatalog(
         return snapshot.copy(
             washes = snapshot.washes.filterNot { it.id in washIds } + washes,
             services = snapshot.services.filterNot { it.id in serviceIds } + services,
+            reviews = snapshot.reviews.filterNot { it.washId in washIds } + reviews.filter { it.washId in washIds },
             rules = snapshot.rules.filterNot { it.ownerId in ownerIds } + rules +
                 washes.map { it.ownerId }.distinct().filter { owner -> owner !in ownerIds && snapshot.rules.none { it.ownerId == owner } }.map { LoyaltyRules(it) },
         )
@@ -47,7 +50,7 @@ class CatalogSeedData @Inject constructor(@ApplicationContext private val contex
         context.assets.open(CATALOG_FILE).bufferedReader(Charsets.UTF_8).use { WashCatalog.parse(it.readText()) }
     }
     override fun create(now: Long): AppSnapshot = catalog.applyTo(AppSnapshot(ready = true))
-    override fun complete(snapshot: AppSnapshot): AppSnapshot = catalog.applyTo(snapshot)
+    override fun complete(snapshot: AppSnapshot, now: Long): AppSnapshot = catalog.applyTo(snapshot)
     override val builtInPassword: String? = null
     override val repairedIdentityIds: Set<String> = emptySet()
 

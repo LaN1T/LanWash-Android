@@ -15,7 +15,9 @@ class WashCatalogTest {
           "washes": [{"id": "w1", "ownerId": "o1", "name": "Мойка", "address": "Москва, Тверская, 1",
                       "latitude": 55.75, "longitude": 37.61, "posts": 2, "freePosts": 2,
                       "rating": 0.0, "reviewCount": 0, "distanceKm": 0.0, "unknownField": true}],
-          "services": [{"id": "w1-basic", "washId": "w1", "name": "Базовая мойка", "description": "", "price": 800, "durationMinutes": 40}]
+          "services": [{"id": "w1-basic", "washId": "w1", "name": "Базовая мойка", "description": "", "price": 800, "durationMinutes": 40}],
+          "reviews": [{"id": "r1", "washId": "w1", "author": "Гость", "rating": 5, "createdAt": 1, "text": "Хорошо"},
+                      {"id": "r2", "washId": "missing", "author": "Гость", "rating": 4, "createdAt": 2, "text": "Нет такой мойки"}]
         }
     """.trimIndent()
 
@@ -31,6 +33,7 @@ class WashCatalogTest {
         assertEquals(listOf("w1"), snapshot.washes.map { it.id })
         assertEquals(listOf("w1-basic"), snapshot.services.map { it.id })
         assertEquals(listOf(LoyaltyRules("o1")), snapshot.rules)
+        assertEquals(listOf("r1"), snapshot.reviews.map { it.id })
     }
 
     @Test fun catalogReplacesOwnEntriesAndKeepsUserData() {

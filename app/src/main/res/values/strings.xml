@@ -26,7 +26,6 @@
     <string name="book_wash">Записаться</string>
     <string name="wash_services">Услуги</string>
     <string name="wash_reviews">Отзывы</string>
-    <string name="wash_reviews_text">%1$.1f из 5 · %2$d оценок в демо\n\n«Удобная запись, приехал ко времени». — Алексей\n«Хорошая пена и чистые посты». — Мария</string>
     <string name="wash_loyalty_info">%1$d%% кешбэка с оплаты деньгами. До %2$d%% чека можно оплатить бонусами.</string>
     <string name="scanner_camera">Разрешить камеру</string>
     <string name="scanner_enter_code">Ввести код вручную</string>

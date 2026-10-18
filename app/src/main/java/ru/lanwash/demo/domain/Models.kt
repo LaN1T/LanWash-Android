@@ -44,6 +44,17 @@ data class Wash(
     val coverPath: String? = null,
 )
 
+/** Отзыв гостя о мойке. Общий рейтинг и число оценок мойки — в [Wash.rating] и [Wash.reviewCount]. */
+@Serializable
+data class Review(
+    val id: String,
+    val washId: String,
+    val author: String,
+    val rating: Int,
+    val createdAt: Long,
+    val text: String,
+)
+
 @Serializable
 data class Service(
     val id: String,
@@ -251,6 +262,8 @@ data class AppSnapshot(
     val receiptClaims: List<ReceiptClaim> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
     val networks: List<WashNetwork> = emptyList(),
+    /** Отзывы гостей. Только для чтения: приходят из SeedData при каждом запуске и в базе не хранятся. */
+    val reviews: List<Review> = emptyList(),
     val currentUserId: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val ready: Boolean = false,

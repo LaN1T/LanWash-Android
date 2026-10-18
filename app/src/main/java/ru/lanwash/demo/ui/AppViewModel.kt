@@ -34,6 +34,7 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
         _pendingAccounts.value = emptyList()
     }
     fun dismissAccountPicker() { _pendingAccounts.value = emptyList() }
+    suspend fun reviews(washId: String): List<Review> = repository.reviews(washId)
     init {
         viewModelScope.launch {
             repository.snapshot.filter { it.ready && it.loadError == null }

@@ -10,8 +10,8 @@ import ru.lanwash.demo.domain.AppSnapshot
 
 /** Демо-сборка: мойки, аккаунты четырёх ролей и история визитов для показа без сервера. */
 class DemoSeedData @Inject constructor() : SeedData {
-    override fun create(now: Long): AppSnapshot = DemoData.create(now)
-    override fun complete(snapshot: AppSnapshot): AppSnapshot = DemoAccounts.complete(snapshot)
+    override fun create(now: Long): AppSnapshot = DemoReviews.attach(DemoData.create(now), now)
+    override fun complete(snapshot: AppSnapshot, now: Long): AppSnapshot = DemoReviews.attach(DemoAccounts.complete(snapshot), now)
     override val builtInPassword: String = DemoData.DEMO_PASSWORD
     override val repairedIdentityIds: Set<String> = DemoAccounts.repairedIdentityIds
 }

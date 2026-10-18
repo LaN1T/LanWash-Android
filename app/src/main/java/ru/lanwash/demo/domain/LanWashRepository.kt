@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 interface LanWashRepository {
     val snapshot: Flow<AppSnapshot>
     suspend fun signInDemo(role: Role)
+    /** Отзывы мойки, новые сверху. */
+    suspend fun reviews(washId: String): List<Review>
     /** Returns the signed-in account, or all matching candidates without signing in when several share the phone. */
     suspend fun signIn(phone: String, password: String): List<User>
     suspend fun signInAs(userId: String)

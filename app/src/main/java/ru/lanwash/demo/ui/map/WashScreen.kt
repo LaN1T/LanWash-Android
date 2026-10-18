@@ -38,6 +38,7 @@ fun WashScreen(
     onBook: () -> Unit,
     favorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
+    loadReviews: suspend (String) -> List<Review> = { emptyList() },
 ) {
     val wash = snapshot.washes.find { it.id == washId } ?: return
     val now = rememberAppNow()
@@ -48,7 +49,6 @@ fun WashScreen(
     val free = snapshot.freePosts(wash, now)
     val context = LocalContext.current
     var shareMenu by remember { mutableStateOf(false) }
-    var reviews by rememberSaveable { mutableStateOf(false) }
     fun open(uri: String, fallback: String) {
         val result = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
         if (result.isFailure) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) }
@@ -128,14 +128,8 @@ fun WashScreen(
                         }
                     }
                 }
-                if (wash.reviewCount > 0) {
-                    LwGroup {
-                        LwListRow(stringResource(R.string.wash_reviews), subtitle = stringResource(R.string.ui_reviews_demo), icon = Icons.Rounded.Forum,
-                            onClick = { reviews = !reviews }, trailing = { Icon(if (reviews) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) })
-                        if (reviews) Text(stringResource(R.string.wash_reviews_text, wash.rating, wash.reviewCount),
-                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                val (reviewsState, retryReviews) = rememberReviews(wash.id, loadReviews)
+                ReviewsSection(wash, reviewsState, retryReviews)
                 Spacer(Modifier.height(8.dp))
             }
         }

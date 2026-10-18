@@ -11,8 +11,8 @@ interface SeedData {
     /** Снимок для самого первого запуска. */
     fun create(now: Long): AppSnapshot
 
-    /** Дополняет сохранённые данные при каждом запуске: новые мойки каталога, восстановленные встроенные аккаунты. */
-    fun complete(snapshot: AppSnapshot): AppSnapshot
+    /** Дополняет сохранённые данные при каждом запуске: новые мойки каталога, отзывы, восстановленные встроенные аккаунты. */
+    fun complete(snapshot: AppSnapshot, now: Long): AppSnapshot
 
     /** Пароль встроенных аккаунтов; null — у сборки их нет. */
     val builtInPassword: String?

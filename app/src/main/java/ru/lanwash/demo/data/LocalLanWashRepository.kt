@@ -58,11 +58,12 @@ class LocalLanWashRepository @Inject constructor(
                         credentials = passwords
                         state.value = seeded
                     } else {
-                        val fresh = SnapshotMaintenance.refresh(seed.complete(stored.snapshot), clock.now())
+                        val fresh = SnapshotMaintenance.refresh(seed.complete(stored.snapshot, clock.now()), clock.now())
                         val repairedCredentials = stored.credentials + if (password == null) emptyList() else fresh.users.filter { user ->
                             user.id in seed.repairedIdentityIds && stored.credentials.none { it.userId == user.id }
                         }.map { PasswordHasher.create(it.id, password) }
-                        if (fresh != stored.snapshot || repairedCredentials != stored.credentials)
+                        // Отзывы не хранятся в базе, поэтому при сравнении их не учитываем.
+                        if (fresh.copy(reviews = emptyList()) != stored.snapshot || repairedCredentials != stored.credentials)
                             storage.save(PersistentState(fresh, repairedCredentials))
                         credentials = repairedCredentials
                         state.value = fresh
@@ -98,6 +99,11 @@ class LocalLanWashRepository @Inject constructor(
     }
 
     internal suspend fun close() { scope.coroutineContext[Job]?.cancelAndJoin() }
+
+    override suspend fun reviews(washId: String): List<Review> {
+        initialized.await()
+        return state.value.reviews.filter { it.washId == washId }.sortedByDescending { it.createdAt }
+    }
 
     override suspend fun signInDemo(role: Role) {
         initialized.await()
