@@ -10,9 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
@@ -30,7 +29,7 @@ fun BusinessApplyScreen(
 ) {
     val mine = snapshot.washApplications.filter { it.id in myIds }.sortedByDescending { it.createdAt }
     var form by rememberSaveable { mutableStateOf(mine.isEmpty()) }
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     if (form) {
         WashApplicationForm(showContactFields = true, loading = loading, error = error, title = stringResource(R.string.business_apply_title),
             onBack = { if (mine.isEmpty()) onBack() else form = false },
@@ -63,7 +62,7 @@ fun BusinessApplyScreen(
                                     Text(displayPhone(application.phone), style = MaterialTheme.typography.titleSmall)
                                     Text(application.temporaryPassword, style = MaterialTheme.typography.titleLarge)
                                 }
-                                IconButton({ clipboard.setText(AnnotatedString(application.temporaryPassword)) }) {
+                                IconButton({ copySensitive(context, "LanWash", application.temporaryPassword) }) {
                                     Icon(Icons.Rounded.ContentCopy, stringResource(R.string.ui_copy), tint = MaterialTheme.colorScheme.primary)
                                 }
                             }

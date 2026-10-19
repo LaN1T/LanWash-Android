@@ -28,7 +28,7 @@ class CsvExportTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, DemoDatabase::class.java).build()
         val storage = DemoStorage(database)
-        settings = SettingsStore(context)
+        settings = SettingsStore(context, TestSessionCipher)
         settings.setUser(null)
         // Two independent owners; the first account's ID deliberately differs from its network ID.
         val fixture = AppSnapshot(

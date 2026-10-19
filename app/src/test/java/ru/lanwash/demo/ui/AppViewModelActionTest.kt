@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ru.lanwash.demo.data.SettingsStore
+import ru.lanwash.demo.data.TestSessionCipher
 import ru.lanwash.demo.domain.AppSnapshot
 import ru.lanwash.demo.domain.LanWashRepository
 import ru.lanwash.demo.notifications.ReminderCoordinator
@@ -47,7 +48,7 @@ class AppViewModelActionTest {
             }
         } as LanWashRepository
         val context = ApplicationProvider.getApplicationContext<Context>()
-        vm = AppViewModel(repo, ReminderCoordinator(context, SettingsStore(context)))
+        vm = AppViewModel(repo, ReminderCoordinator(context, SettingsStore(context, TestSessionCipher)))
         store.put("test", vm)
     }
 

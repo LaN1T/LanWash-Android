@@ -46,6 +46,7 @@ import ru.lanwash.demo.R
 import ru.lanwash.demo.data.AppointmentRow
 import ru.lanwash.demo.data.DemoDatabase
 import ru.lanwash.demo.data.SettingsStore
+import ru.lanwash.demo.data.TestSessionCipher
 import ru.lanwash.demo.data.UserRow
 import ru.lanwash.demo.domain.AppSnapshot
 import ru.lanwash.demo.domain.Appointment
@@ -86,7 +87,7 @@ class VisitReminderIntegrationTest {
         notifications = application.getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(NotificationChannel("visits", "Записи", NotificationManager.IMPORTANCE_DEFAULT))
         database = Room.inMemoryDatabaseBuilder(application, DemoDatabase::class.java).build()
-        settings = SettingsStore(application)
+        settings = SettingsStore(application, TestSessionCipher)
         settings.setUser(client.id)
         deliveredBefore = settings.deliveredReminders()
         appointment = Appointment("reminder-${UUID.randomUUID()}", client.id, "wash", "car", listOf("service"),
@@ -150,13 +151,13 @@ class VisitReminderIntegrationTest {
     }
 
     @Test fun interruptedPostBeforePersistenceRecoversWithSameNotificationAndLegacyRecordsStayDelivered() = runBlocking {
-        settings = object : SettingsStore(application) {
+        settings = object : SettingsStore(application, TestSessionCipher) {
             override suspend fun claimReminder(key: String): Boolean = throw CancellationException("Процесс остановлен после notify")
         }
         assertTrue(runCatching { worker().doWork() }.exceptionOrNull() is CancellationException)
         assertEquals(1, notifications.activeNotifications.size)
         assertFalse(ReminderPolicy.key(appointment.id, appointment.startAt) in settings.deliveredReminders())
-        settings = SettingsStore(application)
+        settings = SettingsStore(application, TestSessionCipher)
         assertEquals(ListenableWorker.Result.success(), worker().doWork())
         val notification = notifications.activeNotifications.single()
         assertEquals(appointment.id.hashCode(), notification.id)
@@ -177,7 +178,7 @@ class VisitReminderIntegrationTest {
     @Test fun explicitCancellationWaitsForInFlightDeliveryAndLeavesNoLateNotification() = runBlocking {
         val posted = CompletableDeferred<Unit>()
         val allowRecord = CompletableDeferred<Unit>()
-        settings = object : SettingsStore(application) {
+        settings = object : SettingsStore(application, TestSessionCipher) {
             override suspend fun claimReminder(key: String): Boolean {
                 posted.complete(Unit)
                 allowRecord.await()

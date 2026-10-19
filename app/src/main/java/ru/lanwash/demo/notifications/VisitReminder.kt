@@ -89,6 +89,11 @@ class VisitReminder(context: Context, params: WorkerParameters) : CoroutineWorke
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(applicationContext.getString(R.string.notification_title))
                     .setContentText(inputData.getString("description"))
+                    // На заблокированном экране — только «Скоро визит», без мойки и времени.
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setPublicVersion(NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(applicationContext.getString(R.string.notification_title)).build())
                     .setOnlyAlertOnce(true)
                     .setContentIntent(intent).setAutoCancel(true).build()
                 val latest = dao.appointment(id)?.let { row ->

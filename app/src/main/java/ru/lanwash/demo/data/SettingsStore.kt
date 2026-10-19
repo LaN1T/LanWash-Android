@@ -22,10 +22,13 @@ private val Context.lanWashPreferences by preferencesDataStore(name = "lanwash_s
 internal data class AppSettings(val userId: String? = null, val theme: ThemeMode = ThemeMode.SYSTEM)
 
 @Singleton
-open class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
+open class SettingsStore @Inject constructor(@ApplicationContext context: Context, private val cipher: SessionCipher) {
     private val appContext = context
     private val store = context.lanWashPreferences
-    private val userKey = stringPreferencesKey("current_user")
+    // Сессия хранится зашифрованной ключом Android Keystore. Открытый ключ «current_user» из версий
+    // до 1.2.0 не читается и удаляется при следующем входе или выходе — после обновления нужно войти заново.
+    private val sessionKey = stringPreferencesKey("session")
+    private val legacyUserKey = stringPreferencesKey("current_user")
     private val themeKey = stringPreferencesKey("theme_mode")
     private val deliveredRemindersKey = stringSetPreferencesKey("delivered_visit_reminders")
     private val submittedApplicationsKey = stringSetPreferencesKey("submitted_wash_applications")
@@ -38,7 +41,8 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     internal val settings = store.data.catch { error ->
         if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
     }.map { preferences ->
-        AppSettings(preferences[userKey], runCatching { ThemeMode.valueOf(preferences[themeKey].orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
+        AppSettings(preferences[sessionKey]?.let(cipher::decrypt),
+            runCatching { ThemeMode.valueOf(preferences[themeKey].orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
     }
 
     private fun favoriteWashesKey(userId: String) = stringSetPreferencesKey("favorite_wash_ids_$userId")
@@ -62,9 +66,22 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
 
     internal suspend fun setUser(id: String?) {
         withReminderDelivery {
-            store.edit { preferences -> if (id == null) preferences.remove(userKey) else preferences[userKey] = id }
+            val sealed = id?.let(cipher::encrypt)
+            store.edit { preferences ->
+                preferences.remove(legacyUserKey)
+                if (sealed == null) preferences.remove(sessionKey) else preferences[sessionKey] = sealed
+            }
         }
     }
+
+    /** Только для тестов: записать значение в обход шифрования, как это сделал бы злоумышленник или старая версия. */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun writeRawForTest(key: String, value: String) {
+        store.edit { it[stringPreferencesKey(key)] = value }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun readRawForTest(key: String): String? = store.data.first()[stringPreferencesKey(key)]
 
     internal suspend fun setTheme(mode: ThemeMode) {
         ThemePrefs.save(appContext, mode)

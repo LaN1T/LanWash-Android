@@ -100,12 +100,19 @@ fun MapScreen(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
     }
+    // Геолокацию спрашиваем только по действию пользователя — «Моё местоположение» или фильтр «Рядом»,
+    // а не при открытии экрана. При отказе карта остаётся на центре Москвы, расстояния — от него.
+    var afterGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         locationGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (locationGranted) afterGrant?.invoke()
+        afterGrant = null
     }
-    LaunchedEffect(mapAvailable) {
-        if (mapAvailable && !locationGranted) {
+    val withLocation: (() -> Unit) -> Unit = { action ->
+        if (locationGranted) action()
+        else {
+            afterGrant = action
             permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
@@ -174,8 +181,8 @@ fun MapScreen(
                 MapControl(Icons.Rounded.Add, R.string.map_zoom_in) { controller.zoomIn() }
                 MapControl(Icons.Rounded.Remove, R.string.map_zoom_out) { controller.zoomOut() }
                 MapControl(Icons.Rounded.MyLocation, R.string.map_location) {
-                    if (locationGranted) controller.moveToUserLocation()
-                    else controller.moveTo(MOSCOW_LATITUDE, MOSCOW_LONGITUDE, DEFAULT_ZOOM.toFloat())
+                    if (!locationGranted) controller.moveTo(MOSCOW_LATITUDE, MOSCOW_LONGITUDE, DEFAULT_ZOOM.toFloat())
+                    withLocation { controller.moveToUserLocation() }
                 }
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -205,7 +212,10 @@ fun MapScreen(
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WashFilter.entries.forEach { option ->
-                    LwChip(stringResource(option.label), filter == option, { filter = option; selectedId = null },
+                    LwChip(stringResource(option.label), filter == option, {
+                        filter = option; selectedId = null
+                        if (option == WashFilter.NEAR && mapAvailable) withLocation {}
+                    },
                         icon = if (option == WashFilter.FAVORITE) Icons.Rounded.Favorite else null)
                 }
             }

@@ -92,6 +92,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // Robolectric тянет bcprov 1.78.1 с известными уязвимостями (OSV: GHSA-574f-3g2m-x479 и др.). В APK он не попадает.
+    testImplementation("org.bouncycastle:bcprov-jdk18on") { version { require("1.85") } }
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("androidx.work:work-testing:2.10.0")

@@ -20,6 +20,10 @@ abstract class RepositoryModule {
     @Singleton
     abstract fun repository(impl: LocalLanWashRepository): LanWashRepository
 
+    @Binds
+    @Singleton
+    abstract fun sessionCipher(impl: KeystoreSessionCipher): SessionCipher
+
     companion object {
         @Provides
         @Singleton

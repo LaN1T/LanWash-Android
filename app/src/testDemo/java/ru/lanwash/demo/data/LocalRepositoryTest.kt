@@ -43,7 +43,7 @@ class LocalRepositoryTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, DemoDatabase::class.java).build()
         storage = DemoStorage(database)
-        settings = SettingsStore(context)
+        settings = SettingsStore(context, TestSessionCipher)
         clock = TestClock(System.currentTimeMillis())
         repo = createRepository()
         withTimeout(30_000) { repo.snapshot.first { it.ready } }
@@ -273,7 +273,7 @@ class LocalRepositoryTest {
         clock.millis = data().appointments.single { it.id == "appointment-demo" }.startAt
         repo.signInDemo(Role.EMPLOYEE)
         repo.completeAppointment("appointment-demo")
-        val restoredSettings = SettingsStore(ApplicationProvider.getApplicationContext())
+        val restoredSettings = SettingsStore(ApplicationProvider.getApplicationContext(), TestSessionCipher)
         assertFalse(restoredSettings.claimReminder(key))
         val row = database.dao().appointment("appointment-demo")!!
         val persisted = Json.decodeFromString<Appointment>(row.payload)

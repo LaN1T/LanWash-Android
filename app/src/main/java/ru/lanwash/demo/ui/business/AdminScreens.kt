@@ -24,10 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -100,7 +99,7 @@ private fun AdminApplications(snapshot: AppSnapshot, loading: Boolean, error: St
 
 @Composable
 private fun ApplicationCard(application: WashApplication, loading: Boolean, onApprove: () -> Unit, onReject: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     LwCard(spacing = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val logo = application.logoPath
@@ -145,7 +144,7 @@ private fun ApplicationCard(application: WashApplication, loading: Boolean, onAp
                         Text(displayPhone(application.phone), style = MaterialTheme.typography.titleSmall)
                         Text(application.temporaryPassword, style = MaterialTheme.typography.titleMedium)
                     }
-                    IconButton({ clipboard.setText(AnnotatedString(application.temporaryPassword)) }) {
+                    IconButton({ copySensitive(context, "LanWash", application.temporaryPassword) }) {
                         Icon(Icons.Rounded.ContentCopy, stringResource(R.string.ui_copy), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
