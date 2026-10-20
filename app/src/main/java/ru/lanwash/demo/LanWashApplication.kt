@@ -17,6 +17,8 @@ class LanWashApplication : Application() {
         super.onCreate()
         if (BuildConfig.MAPKIT_API_KEY.isNotBlank()) {
             MapKitFactory.setApiKey(BuildConfig.MAPKIT_API_KEY)
+            // Интерфейс только на русском — подписи на карте тоже, даже если язык системы другой.
+            MapKitFactory.setLocale("ru_RU")
             MapKitFactory.initialize(this)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(

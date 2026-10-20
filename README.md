@@ -32,6 +32,18 @@
 | Проверка prod | `./gradlew assembleProdDebug` | `app/build/outputs/apk/prod/debug/lanwash-prod-debug.apk` |
 | Тесты | `./gradlew testDemoDebugUnitTest testProdDebugUnitTest` | тесты с демо-данными лежат в `app/src/testDemo` |
 
+## Релиз для RuStore
+
+Release собирается с R8 и `shrinkResources`, только под ARM. Подпись берётся из переменных окружения CI или из файла вне репозитория
+(`release.signing.properties` в `local.properties`); без них release собирается неподписанным.
+
+```bash
+./gradlew assembleProdRelease                           # APK, ключ sign_v1
+LANWASH_KEY_ALIAS=upload ./gradlew bundleProdRelease    # AAB для RuStore, ключ upload
+```
+
+Пошаговая публикация, ключи и регистрация разработчика — [RUSTORE-PUBLISH.md](docs/RUSTORE-PUBLISH.md). Тексты, иконка и скриншоты карточки — [docs/rustore](docs/rustore/LISTING.md).
+
 ## Демо-аккаунты (только demo)
 
 Вход без ввода пароля: четыре демо-аккаунта на экране авторизации.

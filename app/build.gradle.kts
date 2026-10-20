@@ -1,9 +1,22 @@
 import java.util.Properties
 
-val mapkitApiKey = Properties().apply {
+val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
-}.getProperty("mapkit.api.key").orEmpty()
+}
+// Ключ карты: в CI — секрет MAPKIT_API_KEY, локально — mapkit.api.key в local.properties (не коммитится).
+val mapkitApiKey = System.getenv("MAPKIT_API_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("mapkit.api.key").orEmpty()
+
+// Подпись release. Пароли и keystore никогда не лежат в репозитории:
+// CI передаёт LANWASH_KEYSTORE_FILE / LANWASH_KEYSTORE_PASSWORD / LANWASH_KEY_ALIAS / LANWASH_KEY_PASSWORD,
+// локально — путь к файлу свойств в local.properties: release.signing.properties=/путь/lanwash-release.properties.
+val releaseSigning = Properties().apply {
+    localProperties.getProperty("release.signing.properties")?.let { path ->
+        val file = File(path)
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+}
+fun signingValue(env: String, key: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() } ?: releaseSigning.getProperty(key)
 
 plugins {
     id("com.android.application")
@@ -31,7 +44,28 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        create("release") {
+            val store = signingValue("LANWASH_KEYSTORE_FILE", "storeFile")
+            if (store != null) {
+                storeFile = file(store)
+                storePassword = signingValue("LANWASH_KEYSTORE_PASSWORD", "storePassword")
+                // sign_v1 — ключ подписи приложения (APK). upload — ключ загрузки AAB в RuStore. См. docs/RUSTORE-PUBLISH.md.
+                keyAlias = signingValue("LANWASH_KEY_ALIAS", "keyAlias") ?: "sign_v1"
+                keyPassword = signingValue("LANWASH_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
     buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Нативные библиотеки MapKit — основная часть веса. x86/x86_64 нужны только эмуляторам: в release их нет.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // Без ключа release собирается неподписанным — CI и локальная сборка без секретов не падают.
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+        }
         debug {
             // QA-сборка рядом с установленной версией: ./gradlew :app:assembleDemoDebug -PqaSuffix=.qa
             providers.gradleProperty("qaSuffix").orNull?.let { applicationIdSuffix = it }
