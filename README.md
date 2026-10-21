@@ -44,6 +44,40 @@ LANWASH_KEY_ALIAS=upload ./gradlew bundleProdRelease    # AAB для RuStore, к
 
 Пошаговая публикация, ключи и регистрация разработчика — [RUSTORE-PUBLISH.md](docs/RUSTORE-PUBLISH.md). Тексты, иконка и скриншоты карточки — [docs/rustore](docs/rustore/LISTING.md).
 
+## CI/CD (GitHub Actions)
+
+| Workflow | Когда | Что делает |
+| --- | --- | --- |
+| `.github/workflows/pr.yml` | pull request | `./scripts/check.sh`: сборка demo и prod, unit-тесты, Lint. Без секретов и публикации |
+| `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z` | проверки → demo APK (артефакт `lanwash-demo-apk`) → подписанные prod APK и AAB (`lanwash-prod-release`) → публикация AAB в RuStore |
+
+- JDK 21 (Temurin), Android SDK `platforms;android-35` и `build-tools;35.0.0`, кэш Gradle — `gradle/actions/setup-gradle`.
+- `versionCode` = номер запуска workflow + 100; `versionName` — из тега `v1.3.0` или из `app/build.gradle.kts`.
+- Публикация — `scripts/rustore-publish.sh`: токен → черновик → AAB → модерация. Без секретов RuStore или подписи шаг пропускается с предупреждением.
+- Первую версию в RuStore загружают вручную: API создаёт черновик только при наличии активной версии ([RUSTORE-PUBLISH.md](docs/RUSTORE-PUBLISH.md)).
+
+Секреты репозитория (Settings → Secrets and variables → Actions):
+
+| Секрет | Значение |
+| --- | --- |
+| `LANWASH_KEYSTORE_BASE64` | `base64 -i ~/.lanwash-signing/lanwash-release.jks` |
+| `LANWASH_KEYSTORE_PASSWORD` | `storePassword` из `~/.lanwash-signing/lanwash-release.properties` |
+| `LANWASH_KEY_PASSWORD` | `keyPassword` оттуда же (в PKCS12 совпадает с паролем хранилища) |
+| `MAPKIT_API_KEY` | ключ Яндекс MapKit |
+| `RUSTORE_KEY_ID` | ID ключа из RuStore Console → «API RuStore» |
+| `RUSTORE_PRIVATE_KEY` | приватный ключ оттуда же |
+
+Через GitHub CLI, из корня репозитория (значения читаются из файлов и в истории терминала не остаются):
+
+```bash
+base64 -i ~/.lanwash-signing/lanwash-release.jks | gh secret set LANWASH_KEYSTORE_BASE64
+grep '^storePassword=' ~/.lanwash-signing/lanwash-release.properties | cut -d= -f2- | gh secret set LANWASH_KEYSTORE_PASSWORD
+grep '^keyPassword=' ~/.lanwash-signing/lanwash-release.properties | cut -d= -f2- | gh secret set LANWASH_KEY_PASSWORD
+grep '^mapkit.api.key=' local.properties | cut -d= -f2- | gh secret set MAPKIT_API_KEY
+gh secret set RUSTORE_KEY_ID
+gh secret set RUSTORE_PRIVATE_KEY
+```
+
 ## Демо-аккаунты (только demo)
 
 Вход без ввода пароля: четыре демо-аккаунта на экране авторизации.
