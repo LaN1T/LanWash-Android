@@ -1,0 +1,34 @@
+@startuml UF-15.1-subscription
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-15.1 · Абонемент на мойки
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент открыл сеть в кошельке
+:Запись → «Оплатить абонементом»;
+|Система|
+if (Абонемент этой сети и не истёк?) then (нет)
+  :«Абонемент не подходит\nдля этой мойки или истёк»;
+  stop
+elseif (Одна базовая услуга ≤ 800 ₽?) then (нет)
+  :«Абонемент покрывает одну базовую\nмойку до 800 ₽ без доп. услуг»;
+  stop
+elseif (Остаток > резервов?) then (нет)
+  :«Все оставшиеся мойки\nуже зарезервированы»;
+  stop
+else (да)
+  :Привязать абонемент к записи;
+endif
+|Система|
+:Кассир подтверждает визит → −1 мойка;
+stop
+@enduml

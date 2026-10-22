@@ -1,0 +1,40 @@
+@startuml UF-17.1-garage
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-17.1 · Гараж и госномер
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент открыл «Гараж»
+:Гараж → «Добавить»: марка, модель, номер, регион;
+|Система|
+if (Марка и модель 2–50 символов?) then (нет)
+  :Ошибка формы;
+  stop
+elseif (Номер А000АА и регион РФ?) then (нет)
+  :«Введите номер в формате А000АА\nи действующий код региона РФ»;
+  stop
+elseif (Такой авто уже есть?) then (да)
+  :«Этот автомобиль уже добавлен»;
+  stop
+else (нет)
+  :Добавить в гараж;
+endif
+|Пользователь|
+:Удалить авто;
+|Система|
+if (Есть ожидающая запись?) then (да)
+  :«Сначала отмените активные записи»;
+else (нет)
+  :Удалить;
+endif
+stop
+@enduml

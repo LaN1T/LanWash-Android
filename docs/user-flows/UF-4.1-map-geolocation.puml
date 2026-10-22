@@ -1,0 +1,45 @@
+@startuml UF-4.1-map-geolocation
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-4.1 · Мойки на карте и геолокация
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент на вкладке «Мойки», карта доступна
+:Вкладка «Мойки»;
+|Система|
+if (Есть ключ MapKit?) then (нет)
+  :Список моек и подсказка\n«Карта недоступна в этой сборке»;
+  stop
+else (да)
+  :Карта Москвы с маркерами;
+endif
+|Пользователь|
+if (Нажимает «Моё местоположение»?) then (да)
+  |Система|
+  if (Разрешение уже есть?) then (да)
+  else (нет)
+    :Системный запрос геолокации;
+    if (Разрешено?) then (нет)
+      :Остаться на центре Москвы;
+      stop
+    else (да)
+    endif
+  endif
+  :Переместить камеру к пользователю;
+else (нет)
+endif
+|Пользователь|
+:Нажимает маркер;
+|Система|
+:Приблизить и показать карточку мойки;
+stop
+@enduml

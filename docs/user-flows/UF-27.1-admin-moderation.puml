@@ -1,0 +1,45 @@
+@startuml UF-27.1-admin-moderation
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-27.1 · Администратор: модерация заявок
+|Администратор|
+start
+floating note left: **Предусловия**\n• заявка «На рассмотрении»
+:«Заявки» → карточка заявки;
+if (Решение?) then (Одобрить)
+  |Система|
+  if (Есть ключ MapKit?) then (нет)
+    :«Карта недоступна» — только отклонить;
+    stop
+  else (да)
+  endif
+  |Администратор|
+  :Ставит точку на карте;
+  |Система|
+  if (Владелец с телефоном есть?) then (да)
+    :«Владелец … уже зарегистрирован»;
+    stop
+  else (нет)
+    :Создать мойку, услуги, владельца\nс временным паролем; опубликовать;
+  endif
+else (Отклонить)
+  :Причина: шаблон или текст;
+  |Система|
+  if (Причина пустая?) then (да)
+    :«Укажите причину отклонения»;
+    stop
+  else (нет)
+    :Статус «Отклонена» с причиной;
+  endif
+endif
+stop
+@enduml

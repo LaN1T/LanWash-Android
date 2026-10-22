@@ -1,0 +1,36 @@
+@startuml UF-18.1-profile-settings
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-18.1 · Профиль и настройки
+|Пользователь|
+start
+floating note left: **Предусловия**\n• пользователь в профиле
+:Профиль;
+if (Действие?) then (Данные)
+  :Имя / телефон / пароль;
+  |Система|
+  if (Значение прошло проверку?) then (нет)
+    :Сообщение об ошибке в листе;
+  else (да)
+    :Сохранить;
+  endif
+elseif (Оформление)
+  |Система|
+  :Тема или иконка;
+  :Иконка сменится после сворачивания;
+else (Выход)
+  |Система|
+  :Лист подтверждения → удалить сессию;
+  :Экран входа;
+endif
+stop
+@enduml

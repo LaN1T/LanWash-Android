@@ -1,0 +1,31 @@
+@startuml UF-16.1-receipt-claim
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-16.1 · Бонусы за визит по фото чека
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент открыл «Добавить чек»
+:«Добавить чек»: мойка, сумма, фото;
+|Система|
+if (Мойка опубликована и сумма 1–100 000?) then (нет)
+  :«Выберите мойку и укажите\nсумму до 100 000 ₽»;
+  stop
+elseif (Фото доступно?) then (нет)
+  :«Фотография недоступна»;
+  stop
+else (да)
+  :Заявка по чеку «на проверке»;
+endif
+|Система|
+:Проверка кассиром (US-21);
+stop
+@enduml

@@ -1,0 +1,39 @@
+@startuml UF-26.1-business-application
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-26.1 · Заявка на подключение мойки
+|Пользователь|
+start
+floating note left: **Предусловия**\n• пользователь нажал «Для бизнеса» на экране входа
+:«Для бизнеса»;
+repeat
+  :Заполняет шаг 1–4;
+  |Система|
+  if (Обязательные поля шага?) then (нет)
+    :«Далее» неактивна, «Осталось: …»;
+  else (да)
+  endif
+  |Пользователь|
+repeat while (Есть следующий шаг?) is (да)
+->нет;
+:«Отправить заявку»;
+|Система|
+if (Поля прошли проверку?) then (нет)
+  :Сообщение об ошибке;
+  stop
+else (да)
+  :Заявка «На рассмотрении»;
+  :Сохранить id заявки на устройстве;
+endif
+:«Мои заявки»;
+stop
+@enduml

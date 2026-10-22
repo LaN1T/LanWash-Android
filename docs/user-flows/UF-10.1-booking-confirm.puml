@@ -1,0 +1,42 @@
+@startuml UF-10.1-booking-confirm
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-10.1 · Подтверждение записи и списание бонусов
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент выбрал «Комплексная мойка» за 1 500 ₽
+:Шаг 2: время, мойка, авто, расчёт;
+|Система|
+:Доступные бонусы = баланс − резервы;
+if (Доступно > 0?) then (да)
+  :Переключатель «Списать до N»\nN = min(сумма × лимит %, доступно);
+else (нет)
+endif
+|Пользователь|
+:«Записаться»;
+|Система|
+if (Мойка опубликована и открыта?) then (нет)
+  :«Мойка сейчас недоступна для записи»;
+  stop
+elseif (Слот ещё свободен?) then (нет)
+  :«Это время уже занято или недоступно»;
+  stop
+elseif (Списание ≤ лимита?) then (нет)
+  :«Превышен лимит списания\nили бонусы уже зарезервированы»;
+  stop
+else (да)
+  :Создать запись «Ожидается»,\nназначить пост, зарезервировать бонусы;
+  :Запланировать напоминание (US-19);
+  :«Вы записаны»;
+endif
+stop
+@enduml

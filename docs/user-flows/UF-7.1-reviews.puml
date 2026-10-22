@@ -1,0 +1,41 @@
+@startuml UF-7.1-reviews
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-7.1 · Отзывы о мойке
+|Система|
+start
+floating note left: **Предусловия**\n• у мойки «Чистый город · Арбат» 4 отзыва
+:Скелетон загрузки;
+:Прочитать отзывы мойки;
+if (Ошибка?) then (да)
+  :«Не удалось загрузить отзывы»\n+ «Повторить»;
+  |Пользователь|
+  :«Повторить»;
+  |Система|
+  :Скелетон и повторная загрузка;
+  stop
+else (нет)
+endif
+if (Отзывов нет?) then (да)
+  :«Пока нет отзывов — станьте первым»;
+  stop
+else (нет)
+  :Сводка рейтинга и 3 последних отзыва;
+endif
+|Пользователь|
+if (Нажимает «ещё» / «Все N»?) then (да)
+  |Система|
+  :Развернуть текст / показать все;
+else (нет)
+endif
+stop
+@enduml

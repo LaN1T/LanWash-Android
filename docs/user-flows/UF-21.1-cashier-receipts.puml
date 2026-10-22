@@ -1,0 +1,37 @@
+@startuml UF-21.1-cashier-receipts
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-21.1 · Кассир: проверка чеков
+|Кассир|
+start
+floating note left: **Предусловия**\n• на вкладке «Чеки» есть чек на 800 ₽ с фото
+:Вкладка «Чеки» (счётчик в навигации);
+:Открывает чек с фото;
+|Система|
+if (Сотрудник этой мойки?) then (нет)
+  :«Подтверждать … может только\nсотрудник этой мойки»;
+  stop
+elseif (Уже решён?) then (да)
+  :Ничего не менять;
+  stop
+else (нет)
+endif
+|Кассир|
+if (Решение?) then (Начислить)
+  |Система|
+  :Оплата + кешбэк по правилам сети;
+else (Отклонить)
+  |Система|
+  :Лист подтверждения → отклонено;
+endif
+stop
+@enduml

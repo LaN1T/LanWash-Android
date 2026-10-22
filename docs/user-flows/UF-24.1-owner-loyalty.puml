@@ -1,0 +1,30 @@
+@startuml UF-24.1-owner-loyalty
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-24.1 · Владелец: программа лояльности
+|Владелец|
+start
+floating note left: **Предусловия**\n• владелец на экране «Программа лояльности»
+:Кешбэк, лимит списания, срок;
+|Система|
+:Пример расчёта на чеке;
+|Владелец|
+:«Сохранить»;
+|Система|
+if (Кешбэк 0–50, лимит 0–100,\nсрок 1–365?) then (нет)
+  :Сообщение о диапазоне;
+  stop
+else (да)
+  :Сохранить правила сети;
+endif
+stop
+@enduml

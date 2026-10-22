@@ -1,0 +1,39 @@
+@startuml UF-2.1-sign-in
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-2.1 · Вход по телефону и паролю
+|Пользователь|
+start
+floating note left: **Предусловия**\n• у пользователя есть клиентский аккаунт на номере «+7 985 195-51-16»
+:Телефон и пароль → «Войти»;
+|Система|
+:Найти аккаунты по номеру\nи сверить хэш пароля;
+if (Совпадения есть?) then (нет)
+  :«Неверный телефон или пароль»;
+  stop
+else (да)
+endif
+if (Аккаунтов на номере больше одного?) then (да)
+  |Пользователь|
+  :Выбирает аккаунт в листе;
+  |Система|
+else (нет)
+endif
+if (Сотрудник и доступ отключён?) then (да)
+  :«Доступ сотрудника отключён»;
+  stop
+else (нет)
+  :Зашифровать сессию ключом Keystore;
+  :Открыть стартовый экран роли;
+endif
+stop
+@enduml

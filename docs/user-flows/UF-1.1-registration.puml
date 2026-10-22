@@ -1,0 +1,46 @@
+@startuml UF-1.1-registration
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-1.1 · Регистрация клиента
+|Пользователь|
+start
+floating note left: **Предусловия**\n• открыт экран входа на вкладке «Зарегистрироваться»
+:Экран входа → «Зарегистрироваться»;
+:Имя, телефон, пароль ×2, согласие;
+|Система|
+if (Все поля заполнены и согласие отмечено?) then (нет)
+  :Кнопка неактивна\n«Осталось: …»;
+  stop
+else (да)
+endif
+|Пользователь|
+:«Создать аккаунт»;
+|Система|
+if (Имя 2–60 символов?) then (нет)
+  :«Введите имя от 2 до 60 символов»;
+  stop
+elseif (Телефон +7 и 10 цифр?) then (нет)
+  :«Введите российский номер телефона»;
+  stop
+elseif (Пароль надёжный?) then (нет)
+  :«Используйте от 8 символов,\nбуквы разного регистра и цифры»;
+  stop
+elseif (На номере уже есть клиент?) then (да)
+  :«Этот телефон уже зарегистрирован»;
+  stop
+else (нет)
+  :Создать пользователя (роль «Клиент»)\nи хэш пароля PBKDF2;
+  :Сохранить зашифрованную сессию;
+  :Открыть вкладку «Мойки»;
+endif
+stop
+@enduml

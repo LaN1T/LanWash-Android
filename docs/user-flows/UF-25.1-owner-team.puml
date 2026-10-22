@@ -1,0 +1,34 @@
+@startuml UF-25.1-owner-team
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-25.1 · Владелец: сотрудники
+|Владелец|
+start
+floating note left: **Предусловия**\n• владелец открыл «Команда»
+:«Команда» → «Добавить»;
+:Имя, должность, мойка, телефон,\nвременный пароль;
+|Система|
+if (Телефон валиден и свободен?) then (нет)
+  :«Телефон неверен или уже используется»;
+  stop
+elseif (Пароль надёжный?) then (нет)
+  :«Временный пароль слишком простой»;
+  stop
+else (да)
+  :Создать сотрудника и аккаунт;
+endif
+|Владелец|
+:Отключить доступ;
+|Система|
+:Сотрудник не входит (US-2)\nи не подтверждает оплату;
+stop
+@enduml

@@ -1,0 +1,43 @@
+@startuml UF-9.1-booking-slot
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-9.1 · Запись: автомобиль, услуги, день и время
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент открыл запись на «Чистый город · Арбат»
+:«Записаться»;
+|Система|
+if (В гараже есть авто?) then (нет)
+  :Предложить добавить авто (US-17);
+  stop
+else (да)
+endif
+|Пользователь|
+:Авто, основная услуга, допы;
+|Система|
+:Длительность = сумма услуг;
+:Слоты каждый час 08:00–21:00,\nокончание ≤ 22:00,\nесть свободный пост;
+|Пользователь|
+:Выбирает день;
+|Система|
+if (Слоты на день есть?) then (нет)
+  :«Нет свободного времени»;
+  stop
+else (да)
+  :Сетка слотов, первый выбран;
+endif
+|Пользователь|
+:Выбирает время → «Продолжить»;
+|Система|
+:Шаг 2 — подтверждение (US-10);
+stop
+@enduml

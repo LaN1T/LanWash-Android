@@ -1,0 +1,35 @@
+@startuml UF-6.1-wash-card
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-6.1 · Карточка мойки
+|Пользователь|
+start
+floating note left: **Предусловия**\n• мойка работает «08:00–22:00» и сейчас 12:00
+:«Подробнее» в списке или на карте;
+|Система|
+:Шапка, адрес, свободные посты;
+if (Сейчас в часах работы?) then (да)
+  :«до ЧЧ:ММ · открыто»;
+else (нет)
+  :«с ЧЧ:ММ · закрыто»;
+endif
+:Бонусы клиента в сети\n(баланс − резервы);
+:Основные и дополнительные услуги;
+:Блок отзывов (US-7);
+|Пользователь|
+if (Действие?) then (Записаться)
+  :Переход к записи (US-9);
+else (Маршрут)
+  :Яндекс Карты с маршрутом;
+endif
+stop
+@enduml

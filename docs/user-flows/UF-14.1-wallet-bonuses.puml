@@ -1,0 +1,30 @@
+@startuml UF-14.1-wallet-bonuses
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-14.1 · Кошелёк и бонусная программа
+|Система|
+start
+floating note left: **Предусловия**\n• у клиента 1 240 бонусов в «Чистый город» и 420 в «Блеск»
+:Сгорание: партии с истёкшим сроком → 0;
+:Баланс сети = сумма остатков партий;
+:Резерв = бонусы ожидающих записей;
+|Пользователь|
+:Открывает «Кошелёк» и сеть;
+|Система|
+if (Баланс > 0?) then (нет)
+  :Подсказка о первых бонусах;
+else (да)
+  :Баланс, резерв, ближайшее сгорание;
+endif
+:Операции: оплата, списание,\nкешбэк, сгорание;
+stop
+@enduml

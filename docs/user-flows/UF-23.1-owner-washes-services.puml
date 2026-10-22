@@ -1,0 +1,45 @@
+@startuml UF-23.1-owner-washes-services
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-23.1 · Владелец: мойки, услуги и сеть
+|Владелец|
+start
+floating note left: **Предусловия**\n• владелец открыл мойку
+:«Мойки»;
+if (Что меняет?) then (Профиль)
+  :Описание, часы, логотип, шапка;
+  |Система|
+  if (Часы в формате?) then (нет)
+    :Ошибка формата часов;
+    stop
+  else (да)
+  endif
+elseif (Услуга)
+  :Название, цена, длительность, доп.;
+  |Система|
+  if (2–60 / 1–100 000 ₽ / 5–480 мин?) then (нет)
+    :Ошибка поля;
+    stop
+  else (да)
+  endif
+else (Сеть)
+  |Система|
+  if (Опубликованных моек ≥ 2?) then (нет)
+    :«Для сети нужны хотя бы две мойки»;
+    stop
+  else (да)
+  endif
+endif
+|Система|
+:Сохранить, клиенты видят сразу;
+stop
+@enduml

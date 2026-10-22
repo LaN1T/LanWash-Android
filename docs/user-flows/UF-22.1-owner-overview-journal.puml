@@ -1,0 +1,30 @@
+@startuml UF-22.1-owner-overview-journal
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-22.1 · Владелец: обзор, журнал и экспорт CSV
+|Владелец|
+start
+floating note left: **Предусловия**\n• владелец сети «Чистый город»
+:«Обзор»;
+|Система|
+:Выручка 7 дней, средний чек;
+:Посты «сейчас», визиты по дням,\nпопулярные услуги;
+|Владелец|
+:«Журнал» → «Экспорт»;
+|Система|
+:Системный диалог сохранения;
+|Владелец|
+:Выбирает файл;
+|Система|
+:Сформировать CSV вне UI-потока\nи записать с BOM;
+stop
+@enduml

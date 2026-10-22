@@ -1,0 +1,38 @@
+@startuml UF-11.1-active-visits-cancel
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-11.1 · Активные записи и отмена
+|Пользователь|
+start
+floating note left: **Предусловия**\n• у клиента запись сегодня на 19:00
+:Вкладка «Записи» → «Активные»;
+|Система|
+if (Ожидающие записи есть?) then (нет)
+  :«Пока нет записей» + «Найти мойку»;
+  stop
+else (да)
+  :Карточка ближайшей и список «Дальше»;
+endif
+|Пользователь|
+:«Отменить запись»;
+|Система|
+:Лист подтверждения\n(сколько бонусов вернётся);
+|Пользователь|
+:Подтверждает;
+|Система|
+if (Запись уже завершена?) then (да)
+  :«Завершённую мойку нельзя отменить»;
+else (нет)
+  :Статус «Отменено», резерв снят,\nнапоминание удалено;
+endif
+stop
+@enduml

@@ -1,0 +1,34 @@
+@startuml UF-12.1-visit-history
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-12.1 · История записей
+|Пользователь|
+start
+floating note left: **Предусловия**\n• клиент был на «Комплексной мойке» 19 октября
+:«Записи» → «История»;
+|Система|
+if (Визиты есть?) then (нет)
+  :«История визитов появится здесь»;
+  stop
+else (да)
+  :Группы по месяцам: дата, услуга,\nстатус, сумма, кешбэк;
+endif
+|Пользователь|
+if (Действие?) then (Повторить)
+  |Система|
+  :Открыть запись в эту мойку (US-9);
+else (Открыть строку)
+  |Система|
+  :Лист с деталями визита;
+endif
+stop
+@enduml

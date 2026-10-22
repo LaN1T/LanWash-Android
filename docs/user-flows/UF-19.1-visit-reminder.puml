@@ -1,0 +1,32 @@
+@startuml UF-19.1-visit-reminder
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-19.1 · Напоминание о визите
+|Система|
+start
+floating note left: **Предусловия**\n• клиент записался на 19:00 и разрешил уведомления
+:Запись создана;
+if (Уведомления разрешены?) then (нет)
+  stop
+else (да)
+  :Задача WorkManager на (начало − 2 ч);
+endif
+:Время пришло;
+if (Запись ещё ожидается\nи вошёл тот же клиент?) then (нет)
+  stop
+elseif (Уже показывали?) then (да)
+  stop
+else (нет)
+  :Уведомление (на заблокированном\nэкране — без деталей);
+endif
+stop
+@enduml

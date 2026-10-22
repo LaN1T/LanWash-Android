@@ -1,0 +1,35 @@
+@startuml UF-5.1-wash-list-search
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-5.1 · Список моек, поиск и фильтры
+|Пользователь|
+start
+floating note left: **Предусловия**\n• открыт список моек
+:Вкладка «Мойки» → «Списком»;
+|Система|
+if (Опубликованные мойки есть?) then (нет)
+  :«Мойки скоро появятся»;
+  stop
+else (да)
+endif
+|Пользователь|
+:Вводит запрос и/или выбирает фильтр;
+|Система|
+:Отфильтровать: название/адрес,\nрядом ≤ 1,5 км, свободно сейчас,\nкешбэк > 0, избранное;
+if (Результаты есть?) then (нет)
+  :«Моек не найдено» + «Сбросить»;
+  stop
+else (да)
+  :Карточки моек: посты, рейтинг, кешбэк;
+endif
+stop
+@enduml
