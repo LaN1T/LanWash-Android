@@ -43,8 +43,9 @@ internal fun Metric(value: String, label: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-internal fun NumberField(value: String, onValue: (String) -> Unit, label: String, supporting: String? = null, enabled: Boolean = true, suffix: String? = null) {
-    LwTextField(value, { onValue(it.filter(Char::isDigit).take(7)) }, label, enabled = enabled, supporting = supporting, suffix = suffix,
+internal fun NumberField(value: String, onValue: (String) -> Unit, label: String, supporting: String? = null, enabled: Boolean = true, suffix: String? = null,
+    isError: Boolean = false) {
+    LwTextField(value, { onValue(it.filter(Char::isDigit).take(7)) }, label, enabled = enabled, supporting = supporting, suffix = suffix, isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }
 

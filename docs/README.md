@@ -11,7 +11,6 @@
 | Трассировка US → сценарии → UF → код → проверка | [TRACEABILITY.md](TRACEABILITY.md) | таблица |
 | Источник историй и потоков | [tools/stories.py](tools/stories.py) | Python-данные |
 | Генератор | [tools/build_docs.py](tools/build_docs.py) | `.feature`, `.puml`, `.png`, `TRACEABILITY.md` |
-| Каталог моек prod-сборки | [CATALOG.md](CATALOG.md) | формат `washes.json` |
 | Аудит безопасности OWASP MASVS L1 | [SECURITY-AUDIT.md](SECURITY-AUDIT.md) | таблица находок |
 | Публикация в RuStore | [RUSTORE-PUBLISH.md](RUSTORE-PUBLISH.md), [rustore/](rustore/LISTING.md) | инструкция, тексты, иконка, скриншоты |
 | Что проверено на устройстве и эмуляторе | [VERIFICATION.md](VERIFICATION.md) | журнал проверок |

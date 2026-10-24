@@ -33,7 +33,8 @@ interface LanWashRepository {
     val favoriteWashIds: Flow<Set<String>>
     suspend fun toggleFavorite(washId: String)
     suspend fun addService(washId: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean): Service
-    suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int)
+    /** subscriptionPrice — цена абонемента на 10 моек, ₽; 0 снимает абонемент с продажи. */
+    suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int, subscriptionPrice: Int)
     suspend fun addEmployee(washId: String, name: String, position: String, phone: String = "", temporaryPassword: String = "LanWash2026!"): Employee
     suspend fun setEmployeeActive(id: String, active: Boolean)
     suspend fun setWashPublished(id: String, published: Boolean)

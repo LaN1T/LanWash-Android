@@ -125,6 +125,7 @@
     <string name="ui_subscription_offer_title">10 базовых моек</string>
     <string name="ui_subscription_left">Осталось %1$d %2$s</string>
     <string name="ui_subscription_buy_title">Абонемент в «%1$s»</string>
+    <string name="ui_subscription_price">Цена: %1$s за 10 моек.</string>
     <string name="ui_subscription_buy_note">В демо покупка моделируется — деньги не списываются.</string>
     <string name="ui_subscription_bought">Абонемент оформлен</string>
     <string name="ui_operations">Операции</string>
@@ -144,9 +145,6 @@
 
     <!-- QR и сканер -->
     <string name="ui_brightness_note">Яркость экрана поднята, чтобы сканер прочитал код с первого раза.</string>
-    <string name="ui_scanner_title">Сканер QR</string>
-    <string name="ui_scanner_hint">Наведите на QR в телефоне клиента — подойдёт QR записи или личный</string>
-    <string name="ui_scanner_manual">Не сканируется? Введите код</string>
 
     <!-- Касса -->
     <string name="ui_today_at">Сегодня · %1$s</string>

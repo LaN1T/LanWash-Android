@@ -10,9 +10,10 @@
     • data/LocalLanWashRepository.kt:226 подтвердить можно только запись на сегодня
     • data/LocalLanWashRepository.kt:228 сумма изменилась — открыть заново
     • data/LocalLanWashRepository.kt:246 канал оплаты: касса, наличные, карта на кассе
-    • data/LocalLanWashRepository.kt:569 только сотрудник этой мойки
+    • data/LocalLanWashRepository.kt:570 только сотрудник этой мойки
     • domain/SnapshotMaintenance.kt:7 неявка: ожидающая запись прошлого дня отменяется
     • domain/BonusEngine.kt:47 повторное подтверждение не создаёт второй платёж
+    • ui/LanWashApp.kt:403 сканер камерой есть только в «LanWash Бизнес» и демо (Edition.scanner)
 
   @happy-path
   Сценарий: Оплата по QR записи

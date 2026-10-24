@@ -408,10 +408,10 @@ class LocalLanWashRepository @Inject constructor(
                 extra = extra, enabled = enabled) else it }) to Unit
     }
 
-    override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->
+    override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int, subscriptionPrice: Int) = mutate { data, user ->
         requireRole(user, Role.OWNER)
         val ownerId = user.ownerId ?: user.id
-        val rules = LoyaltyRules(ownerId, cashbackPercent, maxSpendPercent, validityDays)
+        val rules = LoyaltyRules(ownerId, cashbackPercent, maxSpendPercent, validityDays, subscriptionPrice)
         BonusEngine.validateRules(rules)
         data.copy(rules = data.rules.filterNot { it.ownerId == ownerId } + rules) to Unit
     }
@@ -483,6 +483,7 @@ class LocalLanWashRepository @Inject constructor(
     override suspend fun purchaseSubscription(ownerId: String): Subscription = mutate { data, user ->
         requireRole(user, Role.CLIENT)
         require(data.washes.any { it.ownerId == ownerId && it.published }) { "Сеть моек не найдена" }
+        require(data.rulesFor(ownerId).subscriptionPrice > 0) { "Абонемент в этой сети не продаётся" }
         val subscription = Subscription(newId("subscription"), user.id, ownerId, "10 базовых моек · демо", 10,
             clock.now() + 30L * BonusEngine.DAY_MILLIS)
         data.copy(subscriptions = data.subscriptions + subscription) to subscription

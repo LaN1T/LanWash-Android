@@ -83,5 +83,6 @@ object BonusEngine {
         require(rules.cashbackPercent in 0..50) { "Кешбэк должен быть от 0 до 50%" }
         require(rules.maxSpendPercent in 0..100) { "Лимит списания должен быть от 0 до 100%" }
         require(rules.validityDays in 1..365) { "Срок действия должен быть от 1 до 365 дней" }
+        require(rules.subscriptionPrice == 0 || rules.subscriptionPrice in 100..100_000) { "Цена абонемента должна быть 0 или от 100 до 100 000 ₽" }
     }
 }

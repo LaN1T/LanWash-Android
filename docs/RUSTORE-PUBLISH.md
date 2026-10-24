@@ -43,14 +43,17 @@ keytool -exportcert -alias upload -keystore lanwash-release.jks -rfc -file uploa
 Локальная подписанная сборка: в `local.properties` уже прописано
 `release.signing.properties=/Users/<вы>/.lanwash-signing/lanwash-release.properties`.
 
+В RuStore публикуются два приложения: «LanWash» (flavor `client`, `ru.lanwash.app`) и «LanWash Бизнес» (`business`, `ru.lanwash.business`).
+
 ```bash
-./gradlew assembleProdRelease                           # APK, ключ sign_v1
-LANWASH_KEY_ALIAS=upload ./gradlew bundleProdRelease    # AAB, ключ upload
+./gradlew assembleClientRelease assembleBusinessRelease                          # APK, ключ sign_v1
+LANWASH_KEY_ALIAS=upload ./gradlew bundleClientRelease bundleBusinessRelease     # AAB, ключ upload
 ```
 
-Файлы: `app/build/outputs/apk/prod/release/lanwash-prod-release.apk` и `app/build/outputs/bundle/prodRelease/app-prod-release.aab`.
-Проверено: APK подписан `CN=LanWash` (`apksigner verify`), AAB проверен `jarsigner -verify`. Demo- и prod-release установлены
-на эмулятор: R8 ничего не сломал, карта MapKit с ключом грузит тайлы.
+Файлы: `app/build/outputs/apk/{client,business}/release/lanwash-{client,business}-release.apk`
+и `app/build/outputs/bundle/{client,business}Release/app-{client,business}-release.aab`.
+Проверено ещё на единой сборке prod, до разделения на client и business: APK подписан `CN=LanWash` (`apksigner verify`),
+AAB проверен `jarsigner -verify`, release установлен на эмулятор: R8 ничего не сломал, карта MapKit с ключом грузит тайлы.
 
 ## 2. Аккаунт разработчика
 
@@ -97,9 +100,9 @@ RuStore принимает APK и AAB. **Рекомендация — AAB:** 35 
 Первую версию через API загрузить нельзя: черновик по API создаётся только при наличии активной версии
 ([источник](https://www.rustore.ru/help/en/work-with-rustore-api/api-upload-publication-app/create-draft-version)).
 
-1. Перед публикацией наполните `app/src/prod/assets/washes.json` реальными мойками (формат — [CATALOG.md](CATALOG.md)).
-   С пустым каталогом prod показывает «Мойки скоро появятся», и модерация может счесть приложение нерабочим.
-2. «Загрузить версию» → `app-prod-release.aab` (или APK). Файл до 5 ГБ; загруженные файлы хранятся 14 дней.
+1. Перед публикацией client и business должны получать данные с сервера. Пока база на устройстве пустая:
+   «LanWash» показывает «Мойки скоро появятся», в «LanWash Бизнес» некому войти. Модерация может счесть такое приложение нерабочим.
+2. «Загрузить версию» → `app-client-release.aab` (или APK). Файл до 5 ГБ; загруженные файлы хранятся 14 дней.
 3. Заполните карточку по [docs/rustore/LISTING.md](rustore/LISTING.md):
    - название, описания, категория, возраст, контакты;
    - иконка `docs/rustore/icon-512.png` (512×512, PNG, без прозрачных краёв);
@@ -139,7 +142,7 @@ Google вводит обязательную верификацию разраб
 
 ## 7. Прочее
 
-- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`
-  и `ru.lanwash.app.debug` (см. `docs/SECURITY-AUDIT.md`).
+- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`,
+  `ru.lanwash.business` и `ru.lanwash.demo` (см. `docs/SECURITY-AUDIT.md`).
 - `versionCode` для каждой загрузки должен расти. В CI он равен номеру запуска workflow плюс смещение;
   локально — значение из `app/build.gradle.kts`.

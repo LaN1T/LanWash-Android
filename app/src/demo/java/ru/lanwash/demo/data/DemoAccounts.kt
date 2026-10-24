@@ -33,7 +33,7 @@ internal object DemoAccounts {
         }
         val rules = snapshot.rules.toMutableList()
         builtinWashes.map { it.ownerId }.distinct().forEach { ownerId ->
-            if (rules.none { it.ownerId == ownerId }) rules += LoyaltyRules(ownerId)
+            if (rules.none { it.ownerId == ownerId }) rules += LoyaltyRules(ownerId, subscriptionPrice = DemoData.SUBSCRIPTION_PRICE)
         }
         val restored = snapshot.copy(washes = washes, services = services, rules = rules)
         val users = restored.users.toMutableList()

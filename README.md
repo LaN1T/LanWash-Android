@@ -13,24 +13,31 @@
 ./scripts/check.sh
 ```
 
-## Две версии: demo и prod
+## Три приложения: demo, client и business
 
-Обе собираются из одного кода (`app/src/main`) через product flavors. Отличаются только двумя вещами:
+Все собираются из одного кода (`app/src/main`) через product flavors (измерение `edition`):
 
-| | demo («LanWash Demo») | prod («LanWash», RuStore) |
-| --- | --- | --- |
-| applicationId | `ru.lanwash.app.debug` — ставится рядом с prod | `ru.lanwash.app` |
-| Мойки и данные при первом запуске | демо-мойки, аккаунты четырёх ролей, история визитов, демо-отзывы (`app/src/demo`) | каталог моек и отзывов из `app/src/prod/assets/washes.json`, без встроенных аккаунтов (`app/src/prod`) |
-| Экран входа | четыре кнопки демо-входа | без них (`BuildConfig.DEMO = false`) |
-| Иконка | с оранжевой меткой DEMO | обычная |
+| | demo («LanWash Demo») | client («LanWash», RuStore) | business («LanWash Бизнес», RuStore) |
+| --- | --- | --- | --- |
+| applicationId | `ru.lanwash.demo` | `ru.lanwash.app` | `ru.lanwash.business` |
+| Роли | все четыре | клиент | владелец, сотрудник, администратор |
+| Экран входа | вход, регистрация, «Для бизнеса», четыре кнопки демо-входа | вход и регистрация | только вход и «Подключить мойку» |
+| Данные | демо-мойки, аккаунты, история, отзывы (`app/src/demo`) | пустая база без встроенных аккаунтов (`app/src/remote`) | как у client |
+| Сканер QR кассира и разрешение CAMERA | есть (`app/src/scanner`) | нет: только свой QR для кассы | есть (`app/src/scanner`) |
+| Иконка | с оранжевой меткой DEMO | обычная | с зелёной меткой БИЗНЕС |
 
-Экраны, запись, бонусы, история и остальная логика общие. Точка различия в коде — интерфейс `SeedData` (`app/src/main/java/ru/lanwash/demo/data/SeedData.kt`). Формат каталога описан в [CATALOG.md](docs/CATALOG.md); пока каталог пуст, prod показывает «Мойки скоро появятся».
+Три приложения ставятся на одно устройство рядом. Экраны, запись, бонусы и остальная логика общие. Различия в коде:
+
+- объект `Edition` в `app/src/{demo,client,business}` (интерфейс `EditionConfig` в `app/src/main/java/ru/lanwash/demo/EditionConfig.kt`): роли, регистрация, вход в анкету мойки и сканер. Если войти аккаунтом чужой роли, приложение выходит с ошибкой и подсказывает нужное приложение;
+- `SeedData`: `DemoSeedData` (src/demo) и пустой `EmptySeedData` (src/remote). В src/remote позже появится репозиторий на сервере;
+- `BuildConfig.DEMO = true` только у demo: кнопки демо-входа.
 
 | Задача | Команда | Файл |
 | --- | --- | --- |
 | Демо для защиты | `./gradlew assembleDemoDebug` | `app/build/outputs/apk/demo/debug/lanwash-demo-debug.apk` |
-| Проверка prod | `./gradlew assembleProdDebug` | `app/build/outputs/apk/prod/debug/lanwash-prod-debug.apk` |
-| Тесты | `./gradlew testDemoDebugUnitTest testProdDebugUnitTest` | тесты с демо-данными лежат в `app/src/testDemo` |
+| Клиентское приложение | `./gradlew assembleClientDebug` | `app/build/outputs/apk/client/debug/lanwash-client-debug.apk` |
+| Бизнес-приложение | `./gradlew assembleBusinessDebug` | `app/build/outputs/apk/business/debug/lanwash-business-debug.apk` |
+| Тесты | `./gradlew testDemoDebugUnitTest testClientDebugUnitTest testBusinessDebugUnitTest` | общие — `app/src/test`, с демо-данными — `app/src/testDemo` |
 
 ## Релиз для RuStore
 
@@ -38,8 +45,8 @@ Release собирается с R8 и `shrinkResources`, только под ARM
 (`release.signing.properties` в `local.properties`); без них release собирается неподписанным.
 
 ```bash
-./gradlew assembleProdRelease                           # APK, ключ sign_v1
-LANWASH_KEY_ALIAS=upload ./gradlew bundleProdRelease    # AAB для RuStore, ключ upload
+./gradlew assembleClientRelease assembleBusinessRelease                          # APK, ключ sign_v1
+LANWASH_KEY_ALIAS=upload ./gradlew bundleClientRelease bundleBusinessRelease     # AAB для RuStore, ключ upload
 ```
 
 Пошаговая публикация, ключи и регистрация разработчика — [RUSTORE-PUBLISH.md](docs/RUSTORE-PUBLISH.md). Тексты, иконка и скриншоты карточки — [docs/rustore](docs/rustore/LISTING.md).
@@ -48,7 +55,7 @@ LANWASH_KEY_ALIAS=upload ./gradlew bundleProdRelease    # AAB для RuStore, к
 
 | Workflow | Когда | Что делает |
 | --- | --- | --- |
-| `.github/workflows/pr.yml` | pull request | `./scripts/check.sh`: сборка demo и prod, unit-тесты, Lint. Без секретов и публикации |
+| `.github/workflows/pr.yml` | pull request | `./scripts/check.sh`: сборка demo, client и business, unit-тесты, Lint, проверка, что в client нет CAMERA. Без секретов и публикации |
 | `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z` | проверки → demo APK (артефакт `lanwash-demo-apk`) → подписанные prod APK и AAB (`lanwash-prod-release`) → публикация AAB в RuStore |
 
 - JDK 21 (Temurin), Android SDK `platforms;android-35` и `build-tools;35.0.0`, кэш Gradle — `gradle/actions/setup-gradle`.
@@ -104,13 +111,13 @@ gh secret set RUSTORE_PRIVATE_KEY
 
 На сканере есть ручной ввод и кнопка демо QR для проверки без второго телефона:
 `lanwash:booking:<id>`, `lanwash:client:<id>`.
-Настоящее сканирование работает через CameraX и встроенную модель ML Kit; камера необязательна.
+Настоящее сканирование работает через CameraX и встроенную модель ML Kit; камера необязательна. Сканер есть только в demo и business.
 
-Пакет «10 моек» демонстрирует оплату одной базовой услуги до 800 ₽ без дополнительных услуг. Посещение списывается при подтверждении сотрудником. Отмена записи освобождает резерв посещения; денежное списание при покупке пакета моделируется.
+Пакет «10 моек» демонстрирует оплату одной базовой услуги до 800 ₽ без дополнительных услуг. Цену пакета задаёт владелец в «Программе лояльности» (0 или 100–100 000 ₽); при 0 абонемент не продаётся. Посещение списывается при подтверждении сотрудником. Отмена записи освобождает резерв посещения; денежное списание при покупке пакета моделируется.
 
 ## Архитектура и данные
 
-`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализация репозитория; начальные данные — `SeedData` с реализациями `DemoSeedData` (src/demo) и `CatalogSeedData` (src/prod).
+`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализация репозитория; начальные данные — `SeedData` с реализациями `DemoSeedData` (src/demo) и `EmptySeedData` (src/remote, общий для client и business).
 
 - Обновление базы с версии 3 сохраняет данные (миграция 3→4 добавляет таблицу сетей); пересоздаются только схемы 1–2.
 - Room хранит пользователей, филиалы, услуги, автомобили, записи, бонусные партии, журнал, заявки на подключение, жалобы, сотрудников, чеки, абонементы и сети моек. Изменения агрегата выполняются одной транзакцией под Mutex.

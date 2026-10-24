@@ -56,7 +56,7 @@ fun OwnerScreen(
     snapshot: AppSnapshot,
     section: OwnerSection = OwnerSection.OVERVIEW,
     onSection: (OwnerSection) -> Unit,
-    onLoyaltyUpdate: (Int, Int, Int, () -> Unit) -> Unit,
+    onLoyaltyUpdate: (Int, Int, Int, Int, () -> Unit) -> Unit,
     onAddEmployee: (String, String, String, String, String, () -> Unit) -> Unit,
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
@@ -76,7 +76,7 @@ fun OwnerScreen(
         OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
         OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection,
             onAddService, onActivateNetwork, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
-        OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), loading, onBack) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
+        OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), loading, onBack) { cashback, spend, days, price -> onLoyaltyUpdate(cashback, spend, days, price) {} }
         OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onBack, onAddEmployee, onEmployeeActive)
         OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection)
         OwnerSection.JOURNAL -> OwnerJournal(snapshot, ownerId, onBack, onExport)
@@ -493,11 +493,14 @@ private fun EditWashProfileSheet(wash: Wash, loading: Boolean, error: String?, o
 // ---------------------------- Лояльность ----------------------------
 
 @Composable
-private fun OwnerLoyalty(rules: LoyaltyRules, loading: Boolean, onBack: () -> Unit, onUpdate: (Int, Int, Int) -> Unit) {
+private fun OwnerLoyalty(rules: LoyaltyRules, loading: Boolean, onBack: () -> Unit, onUpdate: (Int, Int, Int, Int) -> Unit) {
     var cashback by rememberSaveable(rules) { mutableIntStateOf(rules.cashbackPercent) }
     var spend by rememberSaveable(rules) { mutableIntStateOf(rules.maxSpendPercent) }
     var expiry by rememberSaveable(rules) { mutableIntStateOf(rules.validityDays) }
-    val changed = cashback != rules.cashbackPercent || spend != rules.maxSpendPercent || expiry != rules.validityDays
+    var price by rememberSaveable(rules) { mutableStateOf(rules.subscriptionPrice.toString()) }
+    val priceValue = price.toIntOrNull()
+    val priceValid = priceValue != null && (priceValue == 0 || priceValue in 100..100_000)
+    val changed = cashback != rules.cashbackPercent || spend != rules.maxSpendPercent || expiry != rules.validityDays || priceValue != rules.subscriptionPrice
     val expiryDate = LocalDate.now(WashTime.zone).plusDays(expiry.toLong()).format(DateTimeFormatter.ofPattern("d MMMM yyyy", russian))
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.business_loyalty), subtitle = stringResource(R.string.business_loyalty_intro), onBack = onBack)
@@ -510,10 +513,16 @@ private fun OwnerLoyalty(rules: LoyaltyRules, loading: Boolean, onBack: () -> Un
             RuleSlider(stringResource(R.string.business_cashback_percent), "$cashback%", stringResource(R.string.business_cashback_hint), cashback, 0..50, !loading) { cashback = it }
             RuleSlider(stringResource(R.string.business_spend_percent), "$spend%", stringResource(R.string.business_spend_hint), spend, 0..100, !loading) { spend = it }
             RuleSlider(stringResource(R.string.business_bonus_days), "$expiry ${plural(expiry, "день", "дня", "дней")}", stringResource(R.string.business_expiry_hint), expiry, 1..365, !loading) { expiry = it }
+            LwCard(spacing = 10.dp) {
+                Text(stringResource(R.string.business_subscription_price), style = MaterialTheme.typography.titleSmall)
+                NumberField(price, { price = it }, stringResource(R.string.ui_price), stringResource(R.string.business_subscription_price_hint), !loading, "₽",
+                    isError = !priceValid)
+            }
             LwNote(stringResource(R.string.business_loyalty_rule_note), tone = Tone.NEUTRAL, icon = Icons.Rounded.Info)
         }
         LwBottomBar {
-            LwButton(stringResource(R.string.business_save_rules), { onUpdate(cashback, spend, expiry) }, Modifier.fillMaxWidth(), enabled = changed, loading = loading)
+            LwButton(stringResource(R.string.business_save_rules), { onUpdate(cashback, spend, expiry, priceValue ?: 0) }, Modifier.fillMaxWidth(),
+                enabled = changed && priceValid, loading = loading)
         }
     }
 }

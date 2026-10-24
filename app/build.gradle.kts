@@ -30,8 +30,6 @@ android {
     namespace = "ru.lanwash.demo"
     compileSdk = 35
     defaultConfig {
-        // Боевой идентификатор для RuStore. После первой публикации его нельзя менять.
-        applicationId = "ru.lanwash.app"
         minSdk = 26
         targetSdk = 35
         // CI передаёт -PversionCode (номер запуска workflow) и -PversionName (из тега vX.Y.Z); локально — значения ниже.
@@ -72,20 +70,35 @@ android {
             providers.gradleProperty("qaSuffix").orNull?.let { applicationIdSuffix = it }
         }
     }
-    // Две версии из одного кода. Отличаются только начальными данными (src/demo и src/prod, SeedData)
-    // и четырьмя кнопками демо-входа (BuildConfig.DEMO). Иконка demo с меткой, имя «LanWash Demo».
-    flavorDimensions += "data"
+    // Три приложения из одного кода. Роли, регистрацию и вход в анкету мойки задаёт объект Edition в каждом flavor.
+    // demo — все четыре роли, демо-данные и кнопки демо-входа (BuildConfig.DEMO), для защиты курсовой.
+    // client («LanWash») — только клиент. business («LanWash Бизнес») — владелец, сотрудник и администратор.
+    flavorDimensions += "edition"
     productFlavors {
         create("demo") {
-            dimension = "data"
-            applicationIdSuffix = ".debug"
+            dimension = "edition"
+            applicationId = "ru.lanwash.demo"
             versionNameSuffix = "-demo"
             buildConfigField("boolean", "DEMO", "true")
         }
-        create("prod") {
-            dimension = "data"
+        // Боевые идентификаторы для RuStore. После первой публикации их нельзя менять.
+        create("client") {
+            dimension = "edition"
+            applicationId = "ru.lanwash.app"
             buildConfigField("boolean", "DEMO", "false")
         }
+        create("business") {
+            dimension = "edition"
+            applicationId = "ru.lanwash.business"
+            buildConfigField("boolean", "DEMO", "false")
+        }
+    }
+    sourceSets {
+        // src/remote — общий код client и business: источник данных (пока пустой SeedData, позже — сервер).
+        // src/scanner — сканер QR кассира на CameraX и ML Kit; в клиентском приложении камеры нет.
+        getByName("demo") { java.srcDir("src/scanner/java"); res.srcDir("src/scanner/res") }
+        getByName("client") { java.srcDir("src/remote/java") }
+        getByName("business") { java.srcDirs("src/remote/java", "src/scanner/java"); res.srcDir("src/scanner/res") }
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -117,10 +130,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("com.yandex.android:maps.mobile:4.19.0-full")
     implementation("com.google.zxing:core:3.5.3")
-    implementation("androidx.camera:camera-camera2:1.4.2")
-    implementation("androidx.camera:camera-lifecycle:1.4.2")
-    implementation("androidx.camera:camera-view:1.4.2")
-    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // Сканер QR (src/scanner) — только в demo и business.
+    listOf("androidx.camera:camera-camera2:1.4.2", "androidx.camera:camera-lifecycle:1.4.2", "androidx.camera:camera-view:1.4.2",
+        "com.google.mlkit:barcode-scanning:17.3.0").forEach { scanner ->
+        "demoImplementation"(scanner)
+        "businessImplementation"(scanner)
+    }
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.exifinterface:exifinterface:1.4.0")
     debugImplementation("androidx.compose.ui:ui-tooling")

@@ -1,4 +1,4 @@
-# Pull request: сборка обеих версий, unit-тесты и Lint. Без секретов и без публикации.
+# Pull request: сборка demo, client и business, unit-тесты и Lint. Без секретов и без публикации.
 name: PR checks
 
 on:
@@ -26,7 +26,7 @@ jobs:
         with:
           packages: "platforms;android-35 build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Сборка, тесты и Lint (demo и prod)
+      - name: Сборка, тесты и Lint (demo, client, business)
         run: ./scripts/check.sh
       - name: Отчёты
         if: always()

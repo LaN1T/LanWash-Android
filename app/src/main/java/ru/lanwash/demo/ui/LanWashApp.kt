@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.lanwash.demo.Edition
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.notifications.VisitReminder
@@ -94,7 +95,8 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
             when {
                 !state.ready -> SplashState(dark)
                 state.loadError != null -> LoadErrorState(state.loadError.orEmpty())
-                state.currentUser == null -> {
+                // Аккаунт роли, которой нет в этом приложении, не открывается: AppViewModel выводит его с ошибкой.
+                state.currentUser?.role?.let(Edition::allows) != true -> {
                     var business by rememberSaveable { mutableStateOf(false) }
                     val pendingAccounts by vm.pendingAccounts.collectAsStateWithLifecycle()
                     BackHandler(enabled = business) { business = false }
@@ -305,7 +307,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onAddWash = { nav.navigate("owner/addWash") },
             onAddService = { washId, name, description, price, duration, extra, success -> vm.action(onSuccess = success) { addService(washId, name, description, price, duration, extra) } },
             onActivateNetwork = { name, success -> vm.action(onSuccess = success) { activateNetwork(name) } },
-            onLoyaltyUpdate = { cashback, maxSpend, days, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateLoyaltyRules(cashback, maxSpend, days) } },
+            onLoyaltyUpdate = { cashback, maxSpend, days, price, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateLoyaltyRules(cashback, maxSpend, days, price) } },
             onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
             onUpdateWashProfile = { washId, description, hours, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, hours, coverPath, logoPath) } },
@@ -398,7 +400,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                     onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote) } },
                     onDecideReceipt = { id, approve, success -> vm.action(onSuccess = { success(); notify(context.getString(if (approve) R.string.business_receipt_approved else R.string.business_receipt_rejected)) }) { decideReceipt(id, approve) } },
                     loading = loading, error = error) }
-                composable("scanner") { ScannerScreen(state, { nav.popBackStack() }) { scanCode(it) } }
+                Edition.scanner?.let { scanner -> composable("scanner") { scanner(state, { nav.popBackStack() }) { scanCode(it) } } }
                 adminRoutes.forEach { (r, section) ->
                     composable(r) { AdminScreen(state, section,
                         { id, published -> vm.action { setWashPublished(id, published) } }, { vm.action { resolveComplaint(it) } },

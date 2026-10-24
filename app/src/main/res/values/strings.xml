@@ -27,9 +27,6 @@
     <string name="wash_services">Услуги</string>
     <string name="wash_reviews">Отзывы</string>
     <string name="wash_loyalty_info">%1$d%% кешбэка с оплаты деньгами. До %2$d%% чека можно оплатить бонусами.</string>
-    <string name="scanner_camera">Разрешить камеру</string>
-    <string name="scanner_enter_code">Ввести код вручную</string>
-    <string name="scanner_demo_client">Демо QR ближайшей записи</string>
     <string name="scanner_invalid">Этот QR не относится к выбранной мойке или записи</string>
     <string name="qr_title">QR для кассы</string>
     <string name="qr_subtitle">Покажите сотруднику при оплате. Бонусы начислятся после подтверждения визита.</string>

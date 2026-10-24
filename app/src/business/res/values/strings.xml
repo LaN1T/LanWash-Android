@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LanWash Бизнес</string>
+    <!-- Экран входа: только вход сотрудников мойки и анкета подключения, без регистрации клиента. -->
+    <string name="client_login_title">Кабинет\nавтомойки</string>
+    <string name="client_login_subtitle">Записи, оплаты, бонусы и команда вашей мойки.</string>
+    <string name="client_business_title">Подключить мойку</string>
+    <string name="business_apply_title">Подключить мойку</string>
+</resources>

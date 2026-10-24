@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.BuildConfig
+import ru.lanwash.demo.Edition
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.Role
 import ru.lanwash.demo.domain.isValidPassword
@@ -71,7 +72,8 @@ fun AuthScreen(
             shape = RoundedCornerShape(30.dp), color = MaterialTheme.colorScheme.surface,
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                LwSegmented(listOf(false to stringResource(R.string.client_sign_in), true to stringResource(R.string.client_register)), register, { register = it })
+                // В «LanWash Бизнес» аккаунты выдают владелец и администратор: регистрации нет, только вход.
+                if (Edition.registration) LwSegmented(listOf(false to stringResource(R.string.client_sign_in), true to stringResource(R.string.client_register)), register, { register = it })
                 AnimatedVisibility(register) {
                     LwTextField(name, { name = it.take(60) }, stringResource(R.string.client_name), leadingIcon = Icons.Rounded.Person, enabled = !loading,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
@@ -100,7 +102,7 @@ fun AuthScreen(
             }
         }
         Column(Modifier.padding(horizontal = 20.dp).offset(y = (-16).dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Четыре кнопки демо-входа есть только в demo-сборке: в prod нет встроенных аккаунтов.
+            // Четыре кнопки демо-входа есть только в demo-сборке: в client и business нет встроенных аккаунтов.
             if (BuildConfig.DEMO) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -117,8 +119,8 @@ fun AuthScreen(
                     DemoTile(Role.ADMIN, Icons.Rounded.AdminPanelSettings, R.string.client_role_admin, R.string.client_demo_admin, Modifier.weight(1f), !loading, onDemo)
                 }
             }
-            LwCard(Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onBusiness, enabled = !loading, color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+            if (Edition.businessApply) LwCard(Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onBusiness, enabled = !loading,
+                color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Storefront, null, tint = MaterialTheme.colorScheme.primary)

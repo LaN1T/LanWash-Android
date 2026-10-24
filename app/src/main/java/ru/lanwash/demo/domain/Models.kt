@@ -157,6 +157,8 @@ data class LoyaltyRules(
     val cashbackPercent: Int = 10,
     val maxSpendPercent: Int = 30,
     val validityDays: Int = 90,
+    /** Цена абонемента на 10 базовых моек, ₽. Её задаёт владелец; 0 — абонемент не продаётся. */
+    val subscriptionPrice: Int = 0,
 )
 
 @Serializable

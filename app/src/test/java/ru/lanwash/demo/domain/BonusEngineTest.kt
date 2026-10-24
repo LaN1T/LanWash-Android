@@ -109,6 +109,13 @@ class BonusEngineTest {
         BonusEngine.validateRules(rules.copy(maxSpendPercent = 101))
     }
 
+    @Test fun subscriptionPriceIsZeroOrFrom100To100000() {
+        listOf(0, 100, 6_000, 100_000).forEach { BonusEngine.validateRules(rules.copy(subscriptionPrice = it)) }
+        listOf(-1, 1, 99, 100_001).forEach { price ->
+            assertTrue(price.toString(), runCatching { BonusEngine.validateRules(rules.copy(subscriptionPrice = price)) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
     @Test fun paymentQuotePreservesOtherReservationsAfterSomeLotsExpire() {
         val wash = Wash("wash", "network", "Мойка", "Москва", 55.7, 37.6, 2, 2, 4.8, 20, 0.5)
         val first = Appointment("first", "customer", "wash", "car", listOf("service"), now + BonusEngine.DAY_MILLIS, 40, 800, bonusSpend = 240)

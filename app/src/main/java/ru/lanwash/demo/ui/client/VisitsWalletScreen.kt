@@ -414,9 +414,10 @@ fun WalletScreen(
                 }
             }
         }
-        item { LwSectionTitle(stringResource(R.string.client_subscriptions)) }
+        // Цену задаёт владелец сети; при 0 абонемент не продаётся и предложения нет.
+        if (subscriptions.isNotEmpty() || rules.subscriptionPrice > 0) item { LwSectionTitle(stringResource(R.string.client_subscriptions)) }
         items(subscriptions, key = { it.id }) { subscription -> SubscriptionCard(snapshot, subscription) }
-        item {
+        if (rules.subscriptionPrice > 0) item {
             LwCard(spacing = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LwIconTile(Icons.Rounded.CardMembership)
@@ -424,6 +425,7 @@ fun WalletScreen(
                         Text(stringResource(R.string.ui_subscription_offer_title), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.client_subscription_conditions), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Text(money(rules.subscriptionPrice), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 LwButton(stringResource(R.string.client_subscription_buy), { buySheet = true }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
                     enabled = !loading && selectedOwner.isNotEmpty())
@@ -468,9 +470,10 @@ fun WalletScreen(
         LwSheetTitle(stringResource(R.string.client_wallet_history), networkName(snapshot, selectedOwner))
         LwGroup { operations.forEachIndexed { index, op -> if (index > 0) LwDivider(); OperationRow(snapshot, op) } }
     }
-    if (buySheet) LwConfirmSheet(
+    if (buySheet && rules.subscriptionPrice > 0) LwConfirmSheet(
         title = stringResource(R.string.ui_subscription_buy_title, networkName(snapshot, selectedOwner)),
-        body = stringResource(R.string.client_subscription_conditions) + "\n" + stringResource(R.string.ui_subscription_buy_note),
+        body = stringResource(R.string.ui_subscription_price, money(rules.subscriptionPrice)) + "\n" +
+            stringResource(R.string.client_subscription_conditions) + "\n" + stringResource(R.string.ui_subscription_buy_note),
         confirm = stringResource(R.string.client_subscription_buy),
         onConfirm = { onPurchaseSubscription(selectedOwner) { buySheet = false } },
         onDismiss = { buySheet = false }, loading = loading, error = error, icon = Icons.Rounded.CardMembership)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
+import ru.lanwash.demo.Edition
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.notifications.ReminderCoordinator
 import javax.inject.Inject
@@ -27,7 +28,15 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
     val pendingAccounts = _pendingAccounts.asStateFlow()
     fun signIn(phone: String, password: String) = action {
         val accounts = repository.signIn(phone, password)
-        if (accounts.size > 1) _pendingAccounts.value = accounts
+        // Один аккаунт: вход уже выполнен, аккаунт чужой роли выведет проверка в init.
+        if (accounts.size < 2) return@action
+        // На одном номере могут быть клиент и владелец: выбирать можно только роли этого приложения.
+        val allowed = Edition.allowed(accounts)
+        when (allowed.size) {
+            0 -> error(Edition.wrongRoleMessage)
+            1 -> repository.signInAs(allowed.single().id)
+            else -> _pendingAccounts.value = allowed
+        }
     }
     fun signInAs(userId: String) = action {
         repository.signInAs(userId)
@@ -36,6 +45,16 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
     fun dismissAccountPicker() { _pendingAccounts.value = emptyList() }
     suspend fun reviews(washId: String): List<Review> = repository.reviews(washId)
     init {
+        viewModelScope.launch {
+            // Роль, которой нет в этом приложении (вход по номеру, сохранённая сессия), сразу выходит с объяснением.
+            repository.snapshot.map { it.currentUser }.distinctUntilChangedBy { it?.id }.collect { user ->
+                if (user == null || Edition.allows(user.role)) return@collect
+                _error.value = Edition.wrongRoleMessage
+                try { repository.signOut() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Экран входа уже показан: LanWashApp не открывает чужую роль. */ }
+            }
+        }
         viewModelScope.launch {
             repository.snapshot.filter { it.ready && it.loadError == null }
                 .distinctUntilChangedBy { snapshot ->

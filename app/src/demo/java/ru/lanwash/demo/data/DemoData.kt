@@ -6,6 +6,9 @@ import ru.lanwash.demo.domain.*
 internal object DemoData {
     const val DEMO_PASSWORD = "LanWash2026!"
 
+    /** Цена демо-абонемента у сетей без своей цены. Покупка в демо моделируется, деньги не списываются. */
+    const val SUBSCRIPTION_PRICE = 6_000
+
     fun create(now: Long): AppSnapshot {
         val zone = WashTime.zone
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
@@ -79,7 +82,8 @@ internal object DemoData {
                 BonusLot("welcome-3", "client", "owner-shine", 420, 420, at(60, 0), at(-30, 12)),
             ),
             operations = historyOperations,
-            rules = listOf(LoyaltyRules("owner"), LoyaltyRules("owner-shine", 7, 20, 60), LoyaltyRules("owner-aqua")),
+            rules = listOf(LoyaltyRules("owner", subscriptionPrice = SUBSCRIPTION_PRICE), LoyaltyRules("owner-shine", 7, 20, 60, subscriptionPrice = 5_000),
+                LoyaltyRules("owner-aqua", subscriptionPrice = 6_500)),
             complaints = listOf(
                 Complaint("complaint-1", "petrovka", "Слабый напор пены на посту 2", "Пена подаётся неравномерно. Просим проверить оборудование.", at(-2, 15)),
                 Complaint("complaint-2", "tverskaya", "Не пришёл электронный чек", "После мойки не получил чек. Оплата 300 ₽.", at(-1, 17)),

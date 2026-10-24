@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- В клиентском приложении нет анкеты мойки: она в «LanWash Бизнес». -->
+    <string name="ui_catalog_empty_body">Мы подключаем мойки в вашем городе. Владеете мойкой? Подайте заявку в приложении «LanWash Бизнес».</string>
+</resources>

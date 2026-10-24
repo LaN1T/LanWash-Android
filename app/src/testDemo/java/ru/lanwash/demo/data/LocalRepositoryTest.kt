@@ -106,7 +106,7 @@ class LocalRepositoryTest {
     @Test fun clientCannotConfirmPaymentsOrChangeOwnerRules() = runBlocking {
         repo.signInDemo(Role.CLIENT)
         assertTrue(runCatching { repo.completeAppointment("appointment-demo") }.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(runCatching { repo.updateLoyaltyRules(20, 40, 30) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { repo.updateLoyaltyRules(20, 40, 30, 0) }.exceptionOrNull() is IllegalArgumentException)
         assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == "appointment-demo" }.status)
     }
 
@@ -238,7 +238,7 @@ class LocalRepositoryTest {
         val day = LocalDate.now(zone).plusDays(2)
         val first = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 240)
         repo.signInDemo(Role.OWNER)
-        repo.updateLoyaltyRules(2, 10, 1)
+        repo.updateLoyaltyRules(2, 10, 1, DemoData.SUBSCRIPTION_PRICE)
         repo.signInDemo(Role.CLIENT)
         val second = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), 80)
         assertEquals(30, first.loyaltyRulesQuote?.maxSpendPercent)
@@ -403,7 +403,7 @@ class LocalRepositoryTest {
         assertEquals(60, repaired.services.single { it.id == "akvasim-complex" }.durationMinutes)
         assertEquals(1200, repaired.services.single { it.id == "akvasim-standard" }.price)
         assertEquals(25, repaired.services.single { it.id == "akvasim-standard" }.durationMinutes)
-        assertEquals(LoyaltyRules("owner-akvasim"), repaired.rules.single { it.ownerId == "owner-akvasim" })
+        assertEquals(LoyaltyRules("owner-akvasim", subscriptionPrice = DemoData.SUBSCRIPTION_PRICE), repaired.rules.single { it.ownerId == "owner-akvasim" })
         repo.signIn("+79000000011", DemoData.DEMO_PASSWORD)
         assertEquals("owner-akvasim", data().currentUser?.ownerId)
     }
@@ -449,7 +449,7 @@ class LocalRepositoryTest {
 
     @Test fun aZeroMoneyQuoteCannotSilentlyChangeFromBonusesToSubscription() = runBlocking {
         repo.signInDemo(Role.OWNER)
-        repo.updateLoyaltyRules(10, 100, 90)
+        repo.updateLoyaltyRules(10, 100, 90, DemoData.SUBSCRIPTION_PRICE)
         repo.signInDemo(Role.CLIENT)
         val zone = ZoneId.of("Europe/Moscow")
         val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()

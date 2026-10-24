@@ -9,7 +9,7 @@
   Правила из кода (app/src/main/java/ru/lanwash/demo/…):
     • data/LocalLanWashRepository.kt:432 телефон не занят
     • data/LocalLanWashRepository.kt:433 временный пароль надёжный
-    • data/LocalLanWashRepository.kt:574 сотрудник управляет только своей мойкой
+    • data/LocalLanWashRepository.kt:575 сотрудник управляет только своей мойкой
 
   @happy-path
   Сценарий: Новый кассир

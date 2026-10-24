@@ -8,7 +8,7 @@
 
   Правила из кода (app/src/main/java/ru/lanwash/demo/…):
     • ui/business/OwnerScreens.kt:89 выручка за 7 и 30 дней, визиты по дням, популярные услуги
-    • data/LocalLanWashRepository.kt:511 CSV из девяти столбцов, UTF-8 с BOM
+    • data/LocalLanWashRepository.kt:512 CSV из девяти столбцов, UTF-8 с BOM
 
   @happy-path
   Сценарий: Обзор
