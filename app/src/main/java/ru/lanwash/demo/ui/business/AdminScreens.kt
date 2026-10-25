@@ -215,13 +215,14 @@ private fun ApproveDialog(application: WashApplication, snapshot: AppSnapshot, l
 @Composable
 private fun AdminPhoto(path: String, modifier: Modifier = Modifier) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
+        val file = ru.lanwash.demo.ui.components.MediaFiles.localPath(path)
+        value = if (file == null) null else withContext(Dispatchers.IO) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(path, bounds)
+                BitmapFactory.decodeFile(file, bounds)
                 var sample = 1
                 while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
-                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+                BitmapFactory.decodeFile(file, BitmapFactory.Options().apply { inSampleSize = sample })
             }.getOrNull()
         }
     }

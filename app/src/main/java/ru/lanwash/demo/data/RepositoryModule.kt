@@ -11,15 +11,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
-import ru.lanwash.demo.domain.LanWashRepository
 
 @Module
 @InstallIn(SingletonComponent::class)
+/** Общее для всех сборок: шифрование сессии и локальная база (в client и business — кэш последнего снимка). */
 abstract class RepositoryModule {
-    @Binds
-    @Singleton
-    abstract fun repository(impl: LocalLanWashRepository): LanWashRepository
-
     @Binds
     @Singleton
     abstract fun sessionCipher(impl: KeystoreSessionCipher): SessionCipher

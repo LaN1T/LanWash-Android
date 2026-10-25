@@ -1,6 +1,6 @@
 # LanWash · Android
 
-Нативное приложение на Kotlin для Android 8.0+: поиск автомоек, онлайн-запись и бонусы. Бизнес-данные хранятся на устройстве; карта Яндекс MapKit загружает тайлы из интернета.
+Нативное приложение на Kotlin для Android 8.0+: поиск автомоек, онлайн-запись и бонусы. Демо-сборка хранит данные на устройстве; «LanWash» и «LanWash Бизнес» работают через сервер [LanWash-Backend](https://github.com/mixelka75/LanWash-Backend). Карта — Яндекс MapKit.
 Отдельный репозиторий: исходный Flutter-проект не используется и не изменяется.
 
 ## Запуск
@@ -22,14 +22,14 @@
 | applicationId | `ru.lanwash.demo` | `ru.lanwash.app` | `ru.lanwash.business` |
 | Роли | все четыре | клиент | владелец, сотрудник, администратор |
 | Экран входа | вход, регистрация, «Для бизнеса», четыре кнопки демо-входа | вход и регистрация | только вход и «Подключить мойку» |
-| Данные | демо-мойки, аккаунты, история, отзывы (`app/src/demo`) | пустая база без встроенных аккаунтов (`app/src/remote`) | как у client |
+| Данные | на устройстве: демо-мойки, аккаунты, история, отзывы (`app/src/demo`) | сервер LanWash (`app/src/remote`) | как у client |
 | Сканер QR кассира и разрешение CAMERA | есть (`app/src/scanner`) | нет: только свой QR для кассы | есть (`app/src/scanner`) |
 | Иконка | с оранжевой меткой DEMO | обычная | с зелёной меткой БИЗНЕС |
 
 Три приложения ставятся на одно устройство рядом. Экраны, запись, бонусы и остальная логика общие. Различия в коде:
 
 - объект `Edition` в `app/src/{demo,client,business}` (интерфейс `EditionConfig` в `app/src/main/java/ru/lanwash/demo/EditionConfig.kt`): роли, регистрация, вход в анкету мойки и сканер. Если войти аккаунтом чужой роли, приложение выходит с ошибкой и подсказывает нужное приложение;
-- `SeedData`: `DemoSeedData` (src/demo) и пустой `EmptySeedData` (src/remote). В src/remote позже появится репозиторий на сервере;
+- источник данных: demo — `LocalLanWashRepository` с `DemoSeedData` (правила считаются на телефоне); client и business — `RemoteLanWashRepository` в `app/src/remote` (правила проверяет сервер, на телефоне хранится последний снимок для быстрого старта и напоминаний);
 - `BuildConfig.DEMO = true` только у demo: кнопки демо-входа.
 
 | Задача | Команда | Файл |
@@ -38,6 +38,21 @@
 | Клиентское приложение | `./gradlew assembleClientDebug` | `app/build/outputs/apk/client/debug/lanwash-client-debug.apk` |
 | Бизнес-приложение | `./gradlew assembleBusinessDebug` | `app/build/outputs/apk/business/debug/lanwash-business-debug.apk` |
 | Тесты | `./gradlew testDemoDebugUnitTest testClientDebugUnitTest testBusinessDebugUnitTest` | общие — `app/src/test`, с демо-данными — `app/src/testDemo` |
+
+## Сервер для client и business
+
+`RemoteLanWashRepository` реализует тот же `LanWashRepository`, что и демо, поэтому экраны общие.
+- **Данные.** Снимок данных роли приходит из `GET /v1/snapshot` и обновляется при открытии приложения, раз в 30 секунд и после каждого действия. Контракт API — `docs/API.md` в LanWash-Backend.
+- **Сессия.** Токен хранится в DataStore, зашифрованный ключом Android Keystore.
+- **Фото.** На сервере фото имеют вид `media:<id>`; они скачиваются в кэш (`MediaFiles`), а снятые на телефоне перед отправкой загружаются на сервер.
+- **Оплата** абонемента и подключения сети: страница ЮKassa или тестового шлюза открывается в Custom Tab. После оплаты ссылка `<applicationId>://payment/<id>` возвращает в приложение (`PaymentReturnActivity`), и приложение запрашивает статус у сервера.
+
+**Адрес API.**
+- Задаётся в `local.properties` как `lanwash.api.url=...` или в CI секретом `LANWASH_API_URL`.
+- Release без HTTPS-адреса не собирается.
+- Debug без адреса ходит на `http://10.0.2.2:8080`: стенд на этом компьютере, как его видит эмулятор. HTTP разрешён только в debug (`app/src/debug/res/xml/network_security_config.xml`).
+
+Стенд поднимается на devbox по README бэкенда и пробрасывается командой `devbox fwd <порт>`.
 
 ## Релиз для RuStore
 
@@ -117,7 +132,7 @@ gh secret set RUSTORE_PRIVATE_KEY
 
 ## Архитектура и данные
 
-`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализация репозитория; начальные данные — `SeedData` с реализациями `DemoSeedData` (src/demo) и `EmptySeedData` (src/remote, общий для client и business).
+`ui` — Compose/Material 3, ViewModel и навигация по роли. `domain` — модели, интерфейс репозитория, доступность записи, проверка номера/пароля/ИНН и бонусные правила. `data` — Room, DataStore, Hilt и реализации репозитория: `LocalLanWashRepository` с начальными данными `DemoSeedData` (demo) и `RemoteLanWashRepository` с HTTP-клиентом `ApiClient` (src/remote, общий для client и business).
 
 - Обновление базы с версии 3 сохраняет данные (миграция 3→4 добавляет таблицу сетей); пересоздаются только схемы 1–2.
 - Room хранит пользователей, филиалы, услуги, автомобили, записи, бонусные партии, журнал, заявки на подключение, жалобы, сотрудников, чеки, абонементы и сети моек. Изменения агрегата выполняются одной транзакцией под Mutex.

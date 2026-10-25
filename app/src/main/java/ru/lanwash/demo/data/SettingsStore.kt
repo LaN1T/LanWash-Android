@@ -29,6 +29,8 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
     // до 1.2.0 не читается и удаляется при следующем входе или выходе — после обновления нужно войти заново.
     private val sessionKey = stringPreferencesKey("session")
     private val legacyUserKey = stringPreferencesKey("current_user")
+    // client и business: токен сессии на сервере, тоже зашифрован ключом Keystore.
+    private val apiTokenKey = stringPreferencesKey("api_session")
     private val themeKey = stringPreferencesKey("theme_mode")
     private val deliveredRemindersKey = stringSetPreferencesKey("delivered_visit_reminders")
     private val submittedApplicationsKey = stringSetPreferencesKey("submitted_wash_applications")
@@ -70,6 +72,23 @@ open class SettingsStore @Inject constructor(@ApplicationContext context: Contex
             store.edit { preferences ->
                 preferences.remove(legacyUserKey)
                 if (sealed == null) preferences.remove(sessionKey) else preferences[sessionKey] = sealed
+            }
+        }
+    }
+
+    internal val apiToken = store.data.catch { error ->
+        if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences()) else throw error
+    }.map { preferences -> preferences[apiTokenKey]?.let(cipher::decrypt) }
+
+    /** Вход и выход в client и business: пользователь и токен сервера меняются вместе. */
+    internal suspend fun setSession(userId: String?, token: String?) {
+        withReminderDelivery {
+            val sealedUser = userId?.let(cipher::encrypt)
+            val sealedToken = token?.let(cipher::encrypt)
+            store.edit { preferences ->
+                preferences.remove(legacyUserKey)
+                if (sealedUser == null) preferences.remove(sessionKey) else preferences[sessionKey] = sealedUser
+                if (sealedToken == null) preferences.remove(apiTokenKey) else preferences[apiTokenKey] = sealedToken
             }
         }
     }

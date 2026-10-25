@@ -24,7 +24,7 @@ suspend fun copyImageToAppStorage(context: Context, directory: String, uri: Uri)
 @Composable
 fun rememberWashLogo(path: String?): Bitmap? {
     val bitmap by produceState<Bitmap?>(null, path) {
-        value = path?.let {
+        value = path?.let { MediaFiles.localPath(it) }?.let {
             withContext(Dispatchers.IO) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(it, bounds)

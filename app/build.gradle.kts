@@ -6,6 +6,9 @@ val localProperties = Properties().apply {
 }
 // Ключ карты: в CI — секрет MAPKIT_API_KEY, локально — mapkit.api.key в local.properties (не коммитится).
 val mapkitApiKey = System.getenv("MAPKIT_API_KEY")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("mapkit.api.key").orEmpty()
+// Адрес API для client и business: в CI — секрет LANWASH_API_URL, локально — lanwash.api.url в local.properties.
+// Debug без адреса ходит на стенд на этом компьютере (эмулятор видит его как 10.0.2.2); release без HTTPS-адреса не собирается.
+val apiUrl = (System.getenv("LANWASH_API_URL")?.takeIf { it.isNotBlank() } ?: localProperties.getProperty("lanwash.api.url").orEmpty()).trim()
 
 // Подпись release. Пароли и keystore никогда не лежат в репозитории:
 // CI передаёт LANWASH_KEYSTORE_FILE / LANWASH_KEYSTORE_PASSWORD / LANWASH_KEY_ALIAS / LANWASH_KEY_PASSWORD,
@@ -57,6 +60,7 @@ android {
     }
     buildTypes {
         release {
+            buildConfigField("String", "API_URL", "\"$apiUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -66,6 +70,7 @@ android {
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
         debug {
+            buildConfigField("String", "API_URL", "\"${apiUrl.ifBlank { "http://10.0.2.2:8080" }}\"")
             // QA-сборка рядом с установленной версией: ./gradlew :app:assembleDemoDebug -PqaSuffix=.qa
             providers.gradleProperty("qaSuffix").orNull?.let { applicationIdSuffix = it }
         }
@@ -94,11 +99,11 @@ android {
         }
     }
     sourceSets {
-        // src/remote — общий код client и business: источник данных (пока пустой SeedData, позже — сервер).
+        // src/remote — общий код client и business: работа с сервером LanWash (RemoteLanWashRepository, оплата).
         // src/scanner — сканер QR кассира на CameraX и ML Kit; в клиентском приложении камеры нет.
         getByName("demo") { java.srcDir("src/scanner/java"); res.srcDir("src/scanner/res") }
-        getByName("client") { java.srcDir("src/remote/java") }
-        getByName("business") { java.srcDirs("src/remote/java", "src/scanner/java"); res.srcDir("src/scanner/res") }
+        getByName("client") { java.srcDir("src/remote/java"); res.srcDir("src/remote/res") }
+        getByName("business") { java.srcDirs("src/remote/java", "src/scanner/java"); res.srcDirs("src/remote/res", "src/scanner/res") }
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -136,6 +141,13 @@ dependencies {
         "demoImplementation"(scanner)
         "businessImplementation"(scanner)
     }
+    // Работа с сервером (src/remote) — только client и business; demo живёт на устройстве.
+    listOf("com.squareup.okhttp3:okhttp:4.12.0", "androidx.lifecycle:lifecycle-process:2.8.7").forEach { remote ->
+        "clientImplementation"(remote)
+        "businessImplementation"(remote)
+    }
+    // Страница оплаты открывается в Custom Tab поверх приложения.
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.exifinterface:exifinterface:1.4.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -147,6 +159,14 @@ dependencies {
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("androidx.room:room-testing:2.7.2")
     testImplementation("androidx.work:work-testing:2.10.0")
+}
+
+// Release client и business без HTTPS-адреса API собрать нельзя: приложение не сможет работать.
+tasks.matching { it.name.matches(Regex("(assemble|bundle|package)(Client|Business)Release")) }.configureEach {
+    doFirst {
+        if (!apiUrl.startsWith("https://")) throw GradleException(
+            "Не задан адрес API: LANWASH_API_URL (CI) или lanwash.api.url в local.properties, например https://api.example.ru")
+    }
 }
 
 tasks.withType<Test>().configureEach {

@@ -76,6 +76,20 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
             catch (_: Exception) { /* A later resume can retry OS scheduling. */ }
         }
     }
+    /** Страницы оплаты для Custom Tab (client и business). */
+    val checkoutUrls = repository.checkoutUrls
+    private var refreshing = false
+    /** Тихое обновление с сервера: при открытии приложения, по таймеру и по «Повторить». */
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        viewModelScope.launch {
+            try { repository.refresh() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Остаются последние данные; следующее обновление повторит запрос. */ }
+            finally { refreshing = false }
+        }
+    }
     fun clearError() { _error.value = null }
     fun resetBooking() { _bookingId.value = null; clearError() }
     fun fail(message: String) { _error.value = message }

@@ -29,7 +29,7 @@
 | 16 | Экспортируемые компоненты, intent-filter, deep links | PLATFORM-1 | ✅ исправлено | `MainActivity` → `exported="false"`, проверено на эмуляторе: внешний `am start` отклоняется, запуск с иконки работает. Наружу открыты только три ярлыка-алиаса (нужны лаунчеру) и библиотечные компоненты под системными разрешениями (`BIND_JOB_SERVICE`, `DUMP`). Deep link нет. `FileProvider` не экспортируется, отдаёт только `cache/exports/` | [23cc848](https://github.com/mixelka75/LanWash-Android/commit/23cc84836d3b4ff8c2e0dc39aafb43cef81d23b3) |
 | 17 | Уязвимые зависимости | CODE-3 | ✅ исправлено | OSV-Scanner по lock-файлу всех конфигураций Gradle. Runtime release-сборки: 180 пакетов, **0 уязвимостей**. Уязвимые `netty 4.1.93` и `protobuf 3.24.4` есть только во внутренних тест-инструментах AGP. `bcprov 1.78.1` (CVSS до 9.3) приходил в юнит-тесты через Robolectric — закреплён 1.85 | [22b041d](https://github.com/mixelka75/LanWash-Android/commit/22b041d00834d59bf6f64e5a005459b0ad8e7395) |
 | 18 | Отладка в release | RESILIENCE | ✅ | `debuggable` не задан, release собирается без отладки; R8 и обфускация — в `feature/release-rustore` | — |
-| 19 | Встроенные аккаунты с общим паролем | AUTH | ✅ | Есть только в demo (`app/src/demo`). В client и business встроенных аккаунтов нет: `EmptySeedData` (`app/src/remote`) создаёт пустую базу | ветка `feature/build-variants` |
+| 19 | Встроенные аккаунты с общим паролем | AUTH | ✅ | Есть только в demo (`app/src/demo`). В client и business встроенных аккаунтов нет: аккаунты и пароли (argon2id) живут на сервере, `RemoteLanWashRepository` (`app/src/remote`) | ветка `feature/build-variants` |
 | 20 | Root/debug-детект | RESILIENCE (L2/R) | ⏸ осознанно | Не добавлен, см. ниже | — |
 
 ## Разрешения

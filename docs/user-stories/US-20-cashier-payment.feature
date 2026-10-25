@@ -13,7 +13,7 @@
     • data/LocalLanWashRepository.kt:570 только сотрудник этой мойки
     • domain/SnapshotMaintenance.kt:7 неявка: ожидающая запись прошлого дня отменяется
     • domain/BonusEngine.kt:47 повторное подтверждение не создаёт второй платёж
-    • ui/LanWashApp.kt:403 сканер камерой есть только в «LanWash Бизнес» и демо (Edition.scanner)
+    • ui/LanWashApp.kt:429 сканер камерой есть только в «LanWash Бизнес» и демо (Edition.scanner)
 
   @happy-path
   Сценарий: Оплата по QR записи

@@ -282,7 +282,7 @@ private fun WashCard(wash: Wash, rules: LoyaltyRules, favorite: Boolean, onFavor
                 WashLogo(wash)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(wash.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(distanceLabel(washDistanceKm(wash)), wash.address.removePrefix("Москва, "))
+                    Text(listOfNotNull(shownDistanceKm(wash)?.let { distanceLabel(it) }, wash.address.removePrefix("Москва, "))
                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

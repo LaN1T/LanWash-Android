@@ -1,9 +1,14 @@
 package ru.lanwash.demo.domain
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 interface LanWashRepository {
     val snapshot: Flow<AppSnapshot>
+    /** Заново загрузить данные (client и business — с сервера). В demo данные всегда на устройстве. */
+    suspend fun refresh() {}
+    /** Страницы оплаты, которые нужно открыть пользователю (client и business). */
+    val checkoutUrls: Flow<String> get() = emptyFlow()
     suspend fun signInDemo(role: Role)
     /** Отзывы мойки, новые сверху. */
     suspend fun reviews(washId: String): List<Review>

@@ -279,7 +279,8 @@ private data class ReceiptPhotoState(val bitmap: Bitmap? = null, val loading: Bo
 private fun ReceiptPhoto(path: String) {
     val state by produceState(initialValue = ReceiptPhotoState(), key1 = path) {
         value = withContext(Dispatchers.IO) {
-            ReceiptPhotoState(bitmap = runCatching { decodeReceiptPhoto(path) }.getOrNull(), loading = false)
+            val file = ru.lanwash.demo.ui.components.MediaFiles.localPath(path)
+            ReceiptPhotoState(bitmap = file?.let { runCatching { decodeReceiptPhoto(it) }.getOrNull() }, loading = false)
         }
     }
     var expanded by rememberSaveable(path) { mutableStateOf(false) }

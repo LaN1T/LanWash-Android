@@ -41,6 +41,10 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.browser.customtabs.CustomTabsIntent
+import android.content.Intent
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -51,6 +55,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.lanwash.demo.Edition
+import ru.lanwash.demo.BuildConfig
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.notifications.VisitReminder
@@ -82,6 +87,22 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // client и business: данные на сервере — обновляем при открытии и раз в 30 секунд, пока приложение на экране.
+    LaunchedEffect(lifecycleOwner, vm) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.refresh()
+                delay(30_000)
+            }
+        }
+    }
+    val checkoutContext = LocalContext.current
+    LaunchedEffect(vm) {
+        vm.checkoutUrls.collect { url ->
+            runCatching { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(checkoutContext, Uri.parse(url)) }
+                .onFailure { checkoutContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        }
+    }
     LanWashTheme(state.themeMode) {
         val appContext = LocalContext.current
         val dark = MaterialTheme.extendedColors.dark
@@ -94,7 +115,7 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             when {
                 !state.ready -> SplashState(dark)
-                state.loadError != null -> LoadErrorState(state.loadError.orEmpty())
+                state.loadError != null -> LoadErrorState(state.loadError.orEmpty(), onRetry = vm::refresh)
                 // Аккаунт роли, которой нет в этом приложении, не открывается: AppViewModel выводит его с ошибкой.
                 state.currentUser?.role?.let(Edition::allows) != true -> {
                     var business by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +150,7 @@ private fun SplashState(dark: Boolean) {
 }
 
 @Composable
-private fun LoadErrorState(message: String) {
+private fun LoadErrorState(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         LwIconTile(Icons.Rounded.ErrorOutline, tone = Tone.ERROR, size = 72.dp)
         Spacer(Modifier.height(20.dp))
@@ -138,6 +159,11 @@ private fun LoadErrorState(message: String) {
         Text(stringResource(R.string.ui_load_error_body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        // В demo данные на телефоне, повтор не поможет; в client и business ошибка — это сеть.
+        if (!BuildConfig.DEMO) {
+            Spacer(Modifier.height(24.dp))
+            LwButton(stringResource(R.string.ui_retry), onRetry, Modifier.fillMaxWidth())
+        }
     }
 }
 

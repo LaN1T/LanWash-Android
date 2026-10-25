@@ -258,7 +258,9 @@ fun WashMap(
     val logoPaths = markers.mapNotNull { it.logoPath }.distinct()
     val logos by produceState(emptyMap<String, Bitmap>(), logoPaths) {
         value = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            logoPaths.mapNotNull { path -> decodeLogo(path)?.let { path to it } }.toMap()
+            logoPaths.mapNotNull { path ->
+                ru.lanwash.demo.ui.components.MediaFiles.localPath(path)?.let(::decodeLogo)?.let { path to it }
+            }.toMap()
         }
     }
     val logoPins = remember { mutableMapOf<String, Bitmap>() }

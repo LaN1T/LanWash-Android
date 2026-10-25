@@ -35,6 +35,9 @@ fun washDistanceKm(wash: Wash): Double {
     return distanceKm(point.first, point.second, wash.latitude, wash.longitude)
 }
 
+/** Расстояние для подписи. Сервер не знает, где пользователь, поэтому без геолокации подписи нет (в demo — расстояние из демо-данных). */
+fun shownDistanceKm(wash: Wash): Double? = if (LastKnownLocation.point != null || wash.distanceKm > 0) washDistanceKm(wash) else null
+
 @Composable
 fun distanceLabel(km: Double): String =
     String.format(java.util.Locale.forLanguageTag("ru-RU"), stringResource(if (km < 10) R.string.map_distance else R.string.map_distance_far), km)

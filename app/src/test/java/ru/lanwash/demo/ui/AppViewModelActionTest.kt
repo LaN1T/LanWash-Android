@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -44,6 +45,7 @@ class AppViewModelActionTest {
                 "getSnapshot" -> snapshots
                 "getSubmittedApplicationIds" -> MutableStateFlow(emptySet<String>())
                 "getFavoriteWashIds" -> MutableStateFlow(emptySet<String>())
+                "getCheckoutUrls" -> emptyFlow<String>()
                 else -> error("Unexpected repository call: ${method.name}")
             }
         } as LanWashRepository
