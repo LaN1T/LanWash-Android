@@ -1,5 +1,6 @@
-# Push в main (или тег vX.Y.Z): проверки → demo APK, подписанные prod APK и AAB → публикация в RuStore.
-# Секреты перечислены в README, раздел «CI/CD». Без секретов подписи и RuStore шаги пропускаются, сборка не падает.
+# Push в main (или тег vX.Y.Z): проверки → demo APK → подписанные APK и AAB «LanWash» (client) и «LanWash Бизнес» (business)
+# → публикация обоих в RuStore. Секреты перечислены в README, раздел «CI/CD».
+# Без секретов подписи, адреса API или RuStore шаги пропускаются с предупреждением, сборка не падает.
 name: Release
 
 on:
@@ -25,6 +26,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       signed: ${{ steps.signing.outputs.signed }}
+      api: ${{ steps.api.outputs.ready }}
       version_code: ${{ steps.version.outputs.code }}
       version_name: ${{ steps.version.outputs.name }}
     steps:
@@ -69,8 +71,22 @@ jobs:
           echo "LANWASH_KEYSTORE_FILE=$RUNNER_TEMP/lanwash-release.jks" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Сборка demo APK, prod APK и AAB
+      - name: Адрес API
+        id: api
         env:
+          LANWASH_API_URL: ${{ secrets.LANWASH_API_URL }}
+        run: |
+          if [[ "$LANWASH_API_URL" != https://* ]]; then
+            echo "::warning::LANWASH_API_URL не задан (нужен https://…) — client и business не собираются, публикация пропущена."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Сборка demo APK, client и business (APK и AAB)
+        env:
+          LANWASH_API_URL: ${{ secrets.LANWASH_API_URL }}
+          API_READY: ${{ steps.api.outputs.ready }}
           MAPKIT_API_KEY: ${{ secrets.MAPKIT_API_KEY }}
           LANWASH_KEYSTORE_PASSWORD: ${{ secrets.LANWASH_KEYSTORE_PASSWORD }}
           LANWASH_KEY_PASSWORD: ${{ secrets.LANWASH_KEY_PASSWORD }}
@@ -79,11 +95,12 @@ jobs:
         run: |
           [[ -z "$MAPKIT_API_KEY" ]] && echo "::warning::MAPKIT_API_KEY не задан — карта в сборке будет заменена списком моек."
           version=(-PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME")
-          # demo — версия для защиты, ставится рядом с prod (ru.lanwash.app.debug).
+          # demo — версия для защиты с данными на устройстве (ru.lanwash.demo), сервер ей не нужен.
           ./gradlew "${version[@]}" :app:assembleDemoDebug
-          # APK подписывается ключом приложения sign_v1, AAB для RuStore — ключом загрузки upload.
-          LANWASH_KEY_ALIAS=sign_v1 ./gradlew "${version[@]}" :app:assembleProdRelease
-          LANWASH_KEY_ALIAS=upload ./gradlew "${version[@]}" :app:bundleProdRelease
+          [[ "$API_READY" == "true" ]] || exit 0
+          # APK подписывается ключом приложения sign_v1, AAB для RuStore — ключом загрузки upload. Ключи общие для обоих приложений.
+          LANWASH_KEY_ALIAS=sign_v1 ./gradlew "${version[@]}" :app:assembleClientRelease :app:assembleBusinessRelease
+          LANWASH_KEY_ALIAS=upload ./gradlew "${version[@]}" :app:bundleClientRelease :app:bundleBusinessRelease
 
       - name: Удалить keystore
         if: always()
@@ -94,34 +111,50 @@ jobs:
           name: lanwash-demo-apk
           path: app/build/outputs/apk/demo/debug/*.apk
       - uses: actions/upload-artifact@v4
+        if: steps.api.outputs.ready == 'true'
         with:
-          name: lanwash-prod-release
+          name: lanwash-client-release
           path: |
-            app/build/outputs/apk/prod/release/*.apk
-            app/build/outputs/bundle/prodRelease/*.aab
+            app/build/outputs/apk/client/release/*.apk
+            app/build/outputs/bundle/clientRelease/*.aab
+      - uses: actions/upload-artifact@v4
+        if: steps.api.outputs.ready == 'true'
+        with:
+          name: lanwash-business-release
+          path: |
+            app/build/outputs/apk/business/release/*.apk
+            app/build/outputs/bundle/businessRelease/*.aab
 
   publish:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Публикуем только подписанный AAB. Первую версию RuStore принимает только вручную — см. docs/RUSTORE-PUBLISH.md.
-    if: needs.build.outputs.signed == 'true'
+    # Публикуем только подписанные AAB. Первую версию каждого приложения RuStore принимает только вручную — см. docs/RUSTORE-PUBLISH.md.
+    if: needs.build.outputs.signed == 'true' && needs.build.outputs.api == 'true'
     environment: rustore
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: client
+            package: ru.lanwash.app
+          - edition: business
+            package: ru.lanwash.business
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: lanwash-prod-release
+          name: lanwash-${{ matrix.edition }}-release
           path: release
       - name: Публикация в RuStore
         env:
           RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
           RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
-          RUSTORE_PACKAGE: ru.lanwash.app
+          RUSTORE_PACKAGE: ${{ matrix.package }}
           WHATS_NEW: ${{ github.event.head_commit.message }}
         run: |
           if [[ -z "$RUSTORE_KEY_ID" || -z "$RUSTORE_PRIVATE_KEY" ]]; then
-            echo "::warning::RUSTORE_KEY_ID / RUSTORE_PRIVATE_KEY не заданы — публикация пропущена. AAB лежит в артефакте lanwash-prod-release."
+            echo "::warning::RUSTORE_KEY_ID / RUSTORE_PRIVATE_KEY не заданы — публикация пропущена. AAB лежит в артефакте lanwash-${{ matrix.edition }}-release."
             exit 0
           fi
           ./scripts/rustore-publish.sh "$(find release -name '*.aab' | head -1)"

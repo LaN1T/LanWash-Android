@@ -71,7 +71,7 @@ LANWASH_KEY_ALIAS=upload ./gradlew bundleClientRelease bundleBusinessRelease    
 | Workflow | Когда | Что делает |
 | --- | --- | --- |
 | `.github/workflows/pr.yml` | pull request | `./scripts/check.sh`: сборка demo, client и business, unit-тесты, Lint, проверка, что в client нет CAMERA. Без секретов и публикации |
-| `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z` | проверки → demo APK (артефакт `lanwash-demo-apk`) → подписанные prod APK и AAB (`lanwash-prod-release`) → публикация AAB в RuStore |
+| `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z` | проверки → demo APK (артефакт `lanwash-demo-apk`) → подписанные APK и AAB client и business (`lanwash-client-release`, `lanwash-business-release`) → публикация обоих AAB в RuStore |
 
 - JDK 21 (Temurin), Android SDK `platforms;android-35` и `build-tools;35.0.0`, кэш Gradle — `gradle/actions/setup-gradle`.
 - `versionCode` = номер запуска workflow + 100; `versionName` — из тега `v1.3.0` или из `app/build.gradle.kts`.
@@ -86,6 +86,7 @@ LANWASH_KEY_ALIAS=upload ./gradlew bundleClientRelease bundleBusinessRelease    
 | `LANWASH_KEYSTORE_PASSWORD` | `storePassword` из `~/.lanwash-signing/lanwash-release.properties` |
 | `LANWASH_KEY_PASSWORD` | `keyPassword` оттуда же (в PKCS12 совпадает с паролем хранилища) |
 | `MAPKIT_API_KEY` | ключ Яндекс MapKit |
+| `LANWASH_API_URL` | адрес боевого API, `https://…`. Без него client и business не собираются, публикация пропускается |
 | `RUSTORE_KEY_ID` | ID ключа из RuStore Console → «API RuStore» |
 | `RUSTORE_PRIVATE_KEY` | приватный ключ оттуда же |
 
@@ -96,6 +97,7 @@ base64 -i ~/.lanwash-signing/lanwash-release.jks | gh secret set LANWASH_KEYSTOR
 grep '^storePassword=' ~/.lanwash-signing/lanwash-release.properties | cut -d= -f2- | gh secret set LANWASH_KEYSTORE_PASSWORD
 grep '^keyPassword=' ~/.lanwash-signing/lanwash-release.properties | cut -d= -f2- | gh secret set LANWASH_KEY_PASSWORD
 grep '^mapkit.api.key=' local.properties | cut -d= -f2- | gh secret set MAPKIT_API_KEY
+gh secret set LANWASH_API_URL --body "https://api.example.ru"
 gh secret set RUSTORE_KEY_ID
 gh secret set RUSTORE_PRIVATE_KEY
 ```
