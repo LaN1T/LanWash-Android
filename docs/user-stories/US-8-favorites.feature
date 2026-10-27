@@ -6,7 +6,7 @@
   INVEST: Независима, малая: одна кнопка и фильтр.
   Потоки: UF-8.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
     • data/SettingsStore.kt — избранное хранится отдельно для каждого пользователя
 
   @happy-path

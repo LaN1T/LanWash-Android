@@ -29,7 +29,7 @@
     <string name="ui_step_of">Шаг %1$d из %2$d · %3$s</string>
     <string name="ui_next_step">Далее: %1$s</string>
     <string name="ui_optional_counter">Необязательно · %1$d/%2$d</string>
-    <string name="ui_load_error_body">Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="ui_load_error_body">Не получилось открыть данные на этом телефоне. Попробуйте перезапустить приложение.</string>
     <string name="ui_pick_account_body">Пароль подошёл к нескольким аккаунтам на этом номере. В какой войти?</string>
 
     <!-- Чего не хватает, чтобы продолжить -->
@@ -114,7 +114,7 @@
     <string name="ui_repeat">Повторить</string>
     <string name="ui_repeat_booking">Записаться снова</string>
     <string name="ui_paid">Оплачено</string>
-    <string name="ui_subscription_not_eligible">Абонемент покрывает одну основную услугу без дополнительных и до своей суммы — для этой записи оплата на месте.</string>
+    <string name="ui_subscription_not_eligible">Абонемент действует на базовую мойку до 800 ₽ без доп. услуг — для этой записи оплата на месте.</string>
 
     <!-- Кошелёк -->
     <string name="ui_wallet_subtitle">Бонусы копятся в каждой сети отдельно</string>
@@ -122,8 +122,11 @@
     <string name="ui_wallet_reserved">%1$s отложено под записи</string>
     <string name="ui_wallet_expiry">%1$s сгорят %2$s</string>
     <string name="ui_where_to_spend">Где потратить</string>
+    <string name="ui_subscription_offer_title">10 базовых моек</string>
     <string name="ui_subscription_left">Осталось %1$d %2$s</string>
-    <string name="ui_subscription_buy_note">Оплата картой на защищённой странице ЮKassa. Абонемент появится сразу после оплаты.</string>
+    <string name="ui_subscription_buy_title">Абонемент в «%1$s»</string>
+    <string name="ui_subscription_price">Цена: %1$s за 10 моек.</string>
+    <string name="ui_subscription_buy_note">В демо покупка моделируется — деньги не списываются.</string>
     <string name="ui_subscription_bought">Абонемент оформлен</string>
     <string name="ui_operations">Операции</string>
     <string name="ui_send_receipt">Отправить чек</string>
@@ -138,19 +141,17 @@
     <string name="ui_phone_login_warning">Входить в приложение нужно будет по новому номеру.</string>
     <string name="ui_appearance">Оформление</string>
     <string name="ui_theme_system_short">Системная</string>
-    <string name="ui_logout_business_body">Данные мойки хранятся на сервере — войти можно снова в любой момент.</string>
+    <string name="ui_logout_business_body">Данные мойки останутся на этом телефоне.</string>
 
     <!-- QR и сканер -->
     <string name="ui_brightness_note">Яркость экрана поднята, чтобы сканер прочитал код с первого раза.</string>
-    <string name="ui_morning">Утро</string>
-    <string name="ui_daytime">День</string>
-    <string name="ui_evening">Вечер</string>
 
     <!-- Касса -->
     <string name="ui_today_at">Сегодня · %1$s</string>
     <string name="ui_next_car">Следующая машина</string>
     <string name="ui_to_collect">К оплате %1$s</string>
     <string name="ui_plus_bonuses">+%1$s</string>
+    <string name="ui_scan_short">Скан</string>
     <string name="ui_no_more_today">На сегодня всё</string>
     <string name="ui_no_more_today_body">Новых записей до конца дня нет. Клиента без записи можно провести по его QR.</string>
     <string name="ui_later_today">Дальше сегодня</string>
@@ -173,6 +174,7 @@
     <string name="ui_hello">Добрый день, %1$s</string>
     <string name="ui_owner_washes_count">%1$d %2$s</string>
     <string name="ui_average_check">Средний чек %1$s</string>
+    <string name="ui_wash_now">Свободно %1$d из %2$d · записей до конца дня: %3$d</string>
     <string name="ui_visits_total">Всего %1$d</string>
     <string name="ui_revenue_30d">Выручка за 30 дней</string>
     <string name="ui_posts_short">Постов: %1$d</string>
@@ -206,6 +208,10 @@
     <string name="ui_address_hint">Точку на карте уточнит администратор при проверке</string>
     <string name="ui_posts_hint">Сколько машин моете одновременно</string>
     <string name="ui_services_intro">Клиент выбирает одну основную услугу и сколько угодно дополнительных.</string>
+    <string name="ui_preset_basic">Базовая мойка</string>
+    <string name="ui_preset_complex">Комплексная мойка</string>
+    <string name="ui_preset_tires">Чернение шин</string>
+    <string name="ui_preset_vacuum">Пылесос салона</string>
     <string name="ui_logo_hint">Кадрируем по кругу — так логотип появится на пине карты.</string>
     <string name="ui_cover_hint">Фото мойки снаружи, 16:9</string>
     <string name="ui_photos_hint">Пост изнутри и вывеска с адресом — так проверка пройдёт быстрее. Клиенты эти фото не увидят.</string>
@@ -271,15 +277,4 @@
     <string name="ui_today">Сегодня</string>
     <string name="ui_yesterday">Вчера</string>
     <string name="ui_days_ago">%1$d %2$s назад</string>
-    <string name="ui_show_earlier">Показать раньше</string>
-    <string name="ui_no_browser">Не удалось открыть страницу оплаты: на телефоне нет браузера</string>
-    <!-- Одноразовая выдача пароля владельцу (client и business с сервером LanWash). -->
-    <string name="ui_owner_password_ready">Мойка подключена. Получите логин и временный пароль владельца — сервер покажет пароль только один раз.</string>
-    <string name="ui_owner_password_get">Получить пароль</string>
-    <string name="ui_owner_password_once">Пароль показан один раз и больше не появится. Сохраните его или сразу войдите и смените пароль в профиле.</string>
-    <string name="ui_owner_password_unavailable">Пароль уже получен или срок его получения (7 дней) истёк. Если пароль не сохранился, напишите в поддержку LanWash — администратор выдаст новый.</string>
-    <string name="admin_owner_password_reset">Новый пароль владельцу</string>
-    <string name="admin_owner_password_reset_title">Выдать новый временный пароль?</string>
-    <string name="admin_owner_password_reset_body">Прежний пароль владельца перестанет работать, вход на его устройствах закроется. Новый пароль покажется один раз — передайте его владельцу.</string>
-    <string name="admin_owner_password_issued">Передайте пароль владельцу. Он показан один раз и больше не появится.</string>
 </resources>

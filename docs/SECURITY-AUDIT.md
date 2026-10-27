@@ -1,90 +1,72 @@
 # Аудит безопасности · OWASP MASVS L1
 
-Дата: 14 ноября 2026 года. Ветка `feature/hardening`, приложения «LanWash» (`ru.lanwash.app`) и «LanWash Бизнес» (`ru.lanwash.business`).
-Предыдущий аудит — 23 октября 2026 года.
+Дата: 23 октября 2026 года. Ветка `security/app-audit`, версия 1.2.0, обе сборки (demo и prod).
+Ссылки на коммиты ведут в `mixelka75/LanWash-Android`.
 
-## Архитектура
-
-Оба приложения — клиенты сервера LanWash (LanWash-Backend): аккаунты, пароли, записи, бонусы, оплата и права ролей
-живут и проверяются на сервере. Приложение ходит в API LanWash по HTTPS, на карту — через SDK Яндекс MapKit,
-на страницу оплаты ЮKassa — через Custom Tab.
-
-| Что | Где на устройстве | Защита |
-| --- | --- | --- |
-| Токен сессии (Bearer) | DataStore `lanwash_settings`, ключ `api_session` | AES-256-GCM, ключ в Android Keystore, не покидает его |
-| Ключи получения пароля по заявкам (`claimToken`) | DataStore, ключи `wash_application_claim_<id>` | как токен; удаляются после выдачи пароля, ответа 410 или решения по заявке |
-| id пользователя сессии | DataStore, ключ `session` | как токен |
-| Последний снимок данных роли (имена, телефоны, госномера, история) | Room `lanwash.db` | приватная папка, без бэкапа; временных паролей нет |
-| Фото с сервера | `cache/media/` | удаляются при выходе и истечении сессии |
-| Фото перед отправкой | `files/{receipts,wash_applications,wash_covers}/`, `cache/uploads/` | удаляются после отправки, забытые — через сутки |
-| Временные пароли сотрудника и владельца, суточный QR кассы | только память процесса | на диск и в сохранённое состояние экрана не попадают |
-| Паролей пользователей | нигде | вход проверяет сервер (argon2id) |
+Контекст: у приложения нет своего сервера. Аккаунты, записи, бонусы и фото хранятся в приватном хранилище
+приложения на устройстве, в сеть ходит только SDK карты Яндекс MapKit. Поэтому часть пунктов MASVS
+(серверная авторизация, токены API) неприменима — это отмечено в таблице.
 
 ## Итог
 
-| # | Проверка | MASVS | Статус | Что сделано |
-| --- | --- | --- | --- | --- |
-| 1 | Секреты и ключи в коде и ресурсах | STORAGE-1, CODE | ✅ | Ключ MapKit — из `local.properties` или секрета CI в `BuildConfig`. Адрес API — не секрет. Других ключей и токенов в коде нет |
-| 2 | Утечки в истории git | STORAGE-1 | ✅ | Проверено в аудите 23.10: ключей, keystore и паролей подписи в истории нет. Новые коммиты секретов не добавляют |
-| 3 | Только HTTPS | NETWORK-1 | ✅ | Release: `cleartextTrafficPermitted="false"`, только системные CA; release без `https://`-адреса API не собирается. HTTP разрешён только debug-сборке и только к `10.0.2.2`, `localhost`, `127.0.0.1`. OkHttp не следует редиректам с HTTPS на HTTP (`followSslRedirects(false)`) |
-| 4 | Проверка сертификатов | NETWORK-1 | ✅ | Своих `TrustManager`/`HostnameVerifier` нет, проверку выполняют OkHttp и MapKit по умолчанию |
-| 5 | Certificate pinning | NETWORK-2 (L2) | ⏸ осознанно | См. «Оставлено осознанно» |
-| 6 | Сессия и токен | STORAGE-1, AUTH | ✅ | Токен зашифрован ключом Keystore (AES-256-GCM, случайный IV); подделанное или повреждённое значение считается отсутствующим. Токен уходит только на адрес API (`Authorization`), не в Custom Tab. Ответ 401 завершает сессию: токен, кэш снимка и фото удаляются. Выход отзывает сессию на сервере |
-| 7 | Пароли | STORAGE-1, AUTH | ✅ исправлено | На устройстве паролей нет. Временный пароль владельца больше не лежит в заявке: он выдаётся один раз по зашифрованному `claimToken`, показывается только в памяти. Временные пароли сотрудников вычищаются из кэша Room, старый кэш с паролями переписывается при старте. Выбор аккаунта на одном номере сервер подтверждает повторной проверкой пароля |
-| 8 | Персональные данные на устройстве | STORAGE-2 | ✅ с оговоркой | Room хранит снимок для быстрого старта и напоминаний — приватная папка, без бэкапа. Шифрование всей базы — см. «Оставлено осознанно» |
-| 9 | Логи | STORAGE-2 | ✅ | В коде нет `Log.*`, `println`, `printStackTrace`; у OkHttp нет логирующего перехватчика. R8 в release вырезает `Log.v/d/i` библиотек |
-| 10 | Бэкап и перенос | STORAGE-2 | ✅ | `allowBackup="false"`; `dataExtractionRules` (Android 12+) и `fullBackupContent` исключают все домены: база, DataStore (`file`), SharedPreferences, `root`, внешнее хранилище. Ключ Keystore не переносится в принципе — перенесённый токен не расшифровать |
-| 11 | Буфер обмена | STORAGE-2 | ✅ | Временные пароли копируются с `EXTRA_IS_SENSITIVE` |
-| 12 | Уведомления на экране блокировки | STORAGE-2 | ✅ | Напоминание `VISIBILITY_PRIVATE`, публичная версия без мойки и времени |
-| 13 | Разрешения — только нужные | PLATFORM-1 | ✅ | См. «Разрешения». `CAMERA` — только в «LanWash Бизнес», `scripts/check.sh` проверяет, что её нет в client |
-| 14 | Геолокация в контексте | PLATFORM-1 | ✅ | Запрос только по «Моё местоположение» или фильтру «Рядом» |
-| 15 | WebView и Custom Tabs | PLATFORM-2 | ✅ исправлено | WebView нет. Страница оплаты открывается в Custom Tab только по ссылке `https://` с адресом сайта; `intent:`, `javascript:`, `file:`, `content:` и схемы приложений отклоняются (`isSafeCheckoutUrl`, тест `CheckoutUrlTest`). Запасной вариант — только браузеры (`CATEGORY_BROWSABLE`); без браузера — сообщение, а не падение |
-| 16 | Экспортируемые компоненты, deep links, FileProvider | PLATFORM-1 | ✅ исправлено | `MainActivity` не экспортируется. Наружу открыты: три ярлыка-алиаса (нужны лаунчеру), `PaymentReturnActivity` (ссылка `<applicationId>://payment/…`, данных из неё не читает, статус платежа спрашивает у сервера) и библиотечные компоненты под `BIND_JOB_SERVICE` и `DUMP`. Неиспользуемый `FileProvider` (`cache/exports`) удалён: CSV сохраняется через системный диалог. Alias `ru.lanwash.demo.MainActivity` для уведомлений до обновления не экспортируется |
-| 17 | Уязвимые зависимости | CODE-3 | ✅ | OSV-Scanner 23.10: runtime release — 0 уязвимостей. В этой ветке новых зависимостей нет (OkHttp и lifecycle-process стали общими для обоих приложений). Проверку стоит повторять перед релизом |
-| 18 | Отладка в release | RESILIENCE | ✅ | `debuggable` не задан; R8 и обфускация включены |
-| 19 | Встроенные аккаунты с общим паролем | AUTH | ✅ исправлено | Встроенных аккаунтов и локальной проверки паролей в приложениях больше нет: аккаунты и пароли — только на сервере |
-| 20 | Root/debug-детект | RESILIENCE (L2/R) | ⏸ осознанно | См. ниже |
-| 21 | Личный QR клиента | AUTH | ✅ исправлено | Был постоянным (`lanwash:client:<id>`): по снимку экрана кассир любой мойки видел баланс и мог списать бонусы. Теперь — суточный код с подписью сервера (`lanwash:pass:…`), меняется в полночь и после смены пароля, хранится только в памяти; кассир проверяет его на сервере, визит без записи сервер сверяет по коду |
-| 22 | Метаданные фото | STORAGE-2, PRIVACY | ✅ исправлено | Перед отправкой фото перекодируется в JPEG без EXIF: GPS, модель телефона и время съёмки на сервер не уходят (тест `UploadPhotosTest`) |
-| 23 | Цепочка поставки CI | CODE | ✅ исправлено | Сторонние GitHub Actions закреплены по полным SHA коммитов |
+| # | Проверка | MASVS | Статус | Что сделано | Коммит |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Секреты и ключи в коде и ресурсах | STORAGE-1, CODE | ✅ | Ключ MapKit читается из `local.properties` (в `.gitignore`) в `BuildConfig.MAPKIT_API_KEY`, в CI — из GitHub Secrets. Других ключей и токенов в коде нет | — |
+| 2 | Утечки в истории git | STORAGE-1 | ✅ | Все 30 коммитов проверены на ключи MapKit, приватные ключи, keystore, `storePassword`/`keyPassword`, токены GitHub/Slack. `local.properties`, `*.jks`, `*.keystore` ни разу не коммитились. Отзывать ничего не нужно | — |
+| 3 | Только HTTPS, без cleartext | NETWORK-1 | ✅ исправлено | `usesCleartextTraffic="false"`, `network_security_config.xml`: `cleartextTrafficPermitted="false"`, доверие только системным CA | [f2f8310](https://github.com/mixelka75/LanWash-Android/commit/f2f83102809f29bde5552e9b5964b9a378d711fa) |
+| 4 | Проверка сертификатов | NETWORK-1 | ✅ | Своих `TrustManager`/`HostnameVerifier` и отключения проверки нет. TLS делает MapKit со стандартной проверкой | — |
+| 5 | Certificate pinning | NETWORK-2 (L2) | ⏸ осознанно | Не включён, см. «Оставлено осознанно» | — |
+| 6 | Сессия и токены | STORAGE-1 | ✅ исправлено | Сессия была `userId` открытым текстом в DataStore — её можно было подменить и войти под другим пользователем. Теперь это AES-256-GCM-шифротекст, ключ в Android Keystore; подделка отклоняется. Старый ключ `current_user` удаляется (после обновления нужно войти заново). Тесты: `SessionStorageTest` | [265dc76](https://github.com/mixelka75/LanWash-Android/commit/265dc76b34ef10c8b7845e91b20c8e85427f79f2) |
+| 7 | Пароли | STORAGE-1, AUTH | ✅ | Пароли не хранятся: только PBKDF2-HMAC-SHA256, соль на пользователя, 60 000 итераций (`PasswordHasher.kt`) | — |
+| 8 | Персональные данные в SharedPreferences, БД, логах | STORAGE-2 | ✅ с оговоркой | В DataStore/SharedPreferences — тема, избранное, id заявок, зашифрованная сессия. Room хранит имена, телефоны, госномера и историю, потому что это локальная «база» приложения: приватная папка приложения, без бэкапа (п. 10). Шифрование всей БД — см. «Оставлено осознанно» | — |
+| 9 | Логи | STORAGE-2 | ✅ | В коде нет `Log.*`, `println`, `printStackTrace`. В release R8 дополнительно вырезает `Log.v/d/i` (ветка `feature/release-rustore`) | — |
+| 10 | Бэкап | STORAGE-2 | ✅ исправлено | `allowBackup="false"` уже был, но на Android 12+ он не запрещает перенос между устройствами. Добавлены `dataExtractionRules` и `fullBackupContent`, которые исключают все домены | [dd11e39](https://github.com/mixelka75/LanWash-Android/commit/dd11e39e8dd18a9eb968bf37af777a3a742f14f2) |
+| 11 | Буфер обмена | STORAGE-2 | ✅ исправлено | Временный пароль владельца копируется с `EXTRA_IS_SENSITIVE` — без превью в буфере и подсказках клавиатуры | [445fe10](https://github.com/mixelka75/LanWash-Android/commit/445fe1053ce1d4cd33bf4e43b8700292fb5a2eea) |
+| 12 | Уведомления на экране блокировки | STORAGE-2 | ✅ исправлено | Напоминание `VISIBILITY_PRIVATE` с публичной версией без мойки и времени | [97e1c43](https://github.com/mixelka75/LanWash-Android/commit/97e1c4358493d11b0dc6b22db86420b3eef6977e) |
+| 13 | Разрешения — только нужные | PLATFORM-1 | ✅ исправлено | Убрано `FOREGROUND_SERVICE` из WorkManager (foreground-задач нет). Остальные обоснованы ниже и в манифесте | [11449c7](https://github.com/mixelka75/LanWash-Android/commit/11449c766e956a394adbd483e369c87fefd45102) |
+| 14 | Геолокация в контексте, отказ | PLATFORM-1 | ✅ исправлено | Раньше разрешение спрашивалось сразу при открытии карты. Теперь — только по «Моё местоположение» или фильтру «Рядом». При отказе карта на центре Москвы, расстояния считаются от неё | [638b7c7](https://github.com/mixelka75/LanWash-Android/commit/638b7c78cbff643b16b96a3c446189f54a1fb9e3) |
+| 15 | WebView | PLATFORM-2 | ✅ неприменимо | WebView и `addJavascriptInterface` в коде нет | — |
+| 16 | Экспортируемые компоненты, intent-filter, deep links | PLATFORM-1 | ✅ исправлено | `MainActivity` → `exported="false"`, проверено на эмуляторе: внешний `am start` отклоняется, запуск с иконки работает. Наружу открыты только три ярлыка-алиаса (нужны лаунчеру) и библиотечные компоненты под системными разрешениями (`BIND_JOB_SERVICE`, `DUMP`). Deep link нет. `FileProvider` не экспортируется, отдаёт только `cache/exports/` | [23cc848](https://github.com/mixelka75/LanWash-Android/commit/23cc84836d3b4ff8c2e0dc39aafb43cef81d23b3) |
+| 17 | Уязвимые зависимости | CODE-3 | ✅ исправлено | OSV-Scanner по lock-файлу всех конфигураций Gradle. Runtime release-сборки: 180 пакетов, **0 уязвимостей**. Уязвимые `netty 4.1.93` и `protobuf 3.24.4` есть только во внутренних тест-инструментах AGP. `bcprov 1.78.1` (CVSS до 9.3) приходил в юнит-тесты через Robolectric — закреплён 1.85 | [22b041d](https://github.com/mixelka75/LanWash-Android/commit/22b041d00834d59bf6f64e5a005459b0ad8e7395) |
+| 18 | Отладка в release | RESILIENCE | ✅ | `debuggable` не задан, release собирается без отладки; R8 и обфускация — в `feature/release-rustore` | — |
+| 19 | Встроенные аккаунты с общим паролем | AUTH | ✅ | Есть только в demo (`app/src/demo`). В client и business встроенных аккаунтов нет: аккаунты и пароли (argon2id) живут на сервере, `RemoteLanWashRepository` (`app/src/remote`) | ветка `feature/build-variants` |
+| 20 | Root/debug-детект | RESILIENCE (L2/R) | ⏸ осознанно | Не добавлен, см. ниже | — |
 
 ## Разрешения
 
 | Разрешение | Откуда | Зачем |
 | --- | --- | --- |
-| `INTERNET`, `ACCESS_NETWORK_STATE` | приложение | API LanWash и карта MapKit |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | приложение | тайлы и состояние сети карты MapKit |
 | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | приложение | «Моё местоположение» и «Рядом»; спрашивается только по нажатию |
-| `CAMERA` (`uses-feature required="false"`) | только «LanWash Бизнес» | сканер QR у кассира; фото чека клиент выбирает системным пикером |
+| `CAMERA` (`uses-feature required="false"`) | demo и business (`app/src/{demo,business}/AndroidManifest.xml`) | сканер QR у кассира; устройства без камеры не отсекаются. В client разрешения нет, фото чека выбирается системным пикером |
 | `POST_NOTIFICATIONS` | приложение | напоминание о визите за 2 часа |
-| `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE` | Yandex MapKit | позиционирование SDK по Wi-Fi |
+| `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE` | Yandex MapKit | позиционирование SDK по Wi-Fi; без ключа MapKit проверить отказ от них нельзя, поэтому оставлены |
 | `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | WorkManager | доставка напоминаний и их восстановление после перезагрузки |
 
 ## Оставлено осознанно
 
-- **Шифрование всей базы Room (SQLCipher).** Нужна новая нативная зависимость и миграция баз. В базе — только кэш того, что пользователь и так видит на экране; база в приватной папке, бэкап и перенос запрещены, паролей и токена в ней нет. Для L1 достаточно.
-- **Certificate pinning.** Сертификат API периодически обновляется; пиннинг без запасных ключей и процесса ротации уронит приложение у всех пользователей при плановой смене сертификата. Требование L2 — вернуться к нему вместе с регламентом ротации на сервере.
-- **Root/debug-детект.** Секретов, которые нельзя получить с сервера по токену, на устройстве нет. Детект даёт ложные срабатывания на кастомных прошивках.
-- **Запрет снимков экрана (`FLAG_SECURE`).** Не включён: временный пароль заявителю и администратору нужно сохранить или передать, а личный QR меняется каждые сутки и проверяется сервером.
-- **Ключ MapKit внутри APK.** Клиентский ключ SDK неизбежно попадает в приложение; защита — ограничение ключа по `applicationId` и подписи.
-- **Ограничение попыток входа, выдачи пароля и проверки QR.** Делает сервер.
+- **Шифрование всей базы Room (SQLCipher).** Нужна новая нативная зависимость и миграция существующих баз. Данные лежат в приватной папке приложения, бэкап и перенос запрещены, пароли — только хэши, сессия зашифрована. Для L1 этого достаточно. Шифрование имеет смысл вместе с переездом на сервер.
+- **Certificate pinning.** Своего сервера нет, единственный сетевой клиент — SDK MapKit со своим TLS. Пиннинг сертификатов Яндекса сломается при их плановой ротации и уронит карту у всех пользователей. Это требование L2; вернуться к нему, когда появится свой API.
+- **Root/debug-детект.** Серверных секретов на устройстве нет. Детект даёт ложные срабатывания на кастомных прошивках и ухудшает UX, а цель ТЗ — не ломать UX.
+- **Ключ MapKit внутри APK.** Клиентский ключ SDK неизбежно попадает в приложение. Защита — ограничение ключа в кабинете разработчика Яндекса по `applicationId` (`ru.lanwash.app`, `ru.lanwash.business`, `ru.lanwash.demo`) и подписи.
+- **Ограничение попыток входа.** Вход проверяется локально, перебор замедляет PBKDF2. Блокировку по попыткам стоит делать на сервере.
+- **PBKDF2 — 60 000 итераций.** OWASP сейчас советует 600 000 для PBKDF2-HMAC-SHA256. Но на эмуляторе в debug регистрация и первый запуск demo уже занимают несколько секунд. Повышать — вместе с переездом проверки пароля на сервер.
 
 ## Ручные действия
 
-1. Ограничить ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app` и `ru.lanwash.business`.
-2. Завести секреты в GitHub (README, раздел CI/CD).
+1. Ограничить ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`, `ru.lanwash.business` и `ru.lanwash.demo`. Ключ передавался в чате, а не через репозиторий.
+2. Завести ключ в GitHub Secrets как `MAPKIT_API_KEY` (см. README, раздел CI).
 
 ## Как повторить проверку
 
 ```bash
 # секреты в истории
 git log --all -p | grep -nE "mapkit\.api\.key *= *[A-Za-z0-9-]{8,}|BEGIN (RSA |EC )?PRIVATE KEY|storePassword|keyPassword|ghp_"
-# логи в коде
-grep -rnE "Log\.|println|printStackTrace|HttpLoggingInterceptor" app/src/main app/src/client app/src/business
 # зависимости: lock-файл через init-скрипт и OSV-Scanner
 echo 'allprojects { dependencyLocking { lockAllConfigurations() } }' > /tmp/lock.gradle
 ./gradlew --init-script /tmp/lock.gradle :app:dependencies --write-locks
 osv-scanner scan --lockfile app/gradle.lockfile && rm app/gradle.lockfile
-# экспортируемые компоненты release
+# экспортируемые компоненты
 ./gradlew :app:processClientReleaseManifest :app:processBusinessReleaseManifest
 grep -n 'exported="true"' app/build/intermediates/merged_manifests/{client,business}Release/process*ReleaseManifest/AndroidManifest.xml
 ```

@@ -9,8 +9,6 @@
     <string name="business_chart_accessibility">Всего посещений: %1$d. Максимум за день: %2$d.</string>
     <string name="business_expected_bookings">Ожидаемые записи</string>
     <string name="business_management">Управление</string>
-    <string name="business_management_subtitle">Мойки, клиенты, лояльность и материалы</string>
-    <string name="business_clients_description">База, посещения, бонусы и абонементы клиентов</string>
     <string name="business_loyalty_description">Кешбэк, списание и срок действия бонусов</string>
     <string name="business_team_description">Аккаунты и доступ к мойкам</string>
     <string name="business_journal_description">Оплаты, бонусы и экспорт CSV</string>
@@ -27,6 +25,8 @@
     <string name="business_spend_hint">От 0 до 100% стоимости посещения</string>
     <string name="business_bonus_days">Срок действия, дней</string>
     <string name="business_expiry_hint">От 1 до 365 дней с момента начисления</string>
+    <string name="business_subscription_price">Цена абонемента (10 моек)</string>
+    <string name="business_subscription_price_hint">0 ₽ — абонемент не продаётся. Иначе от 100 до 100 000 ₽.</string>
     <string name="business_loyalty_rule_note">Кешбэк начисляется только на деньги. Новые правила применяются к следующим начислениям; уже выданные бонусы сохраняют свой срок действия.</string>
     <string name="business_save_rules">Сохранить правила</string>
     <string name="business_add_employee">Добавить сотрудника</string>
@@ -38,6 +38,8 @@
     <string name="business_employee_wash">Мойка</string>
     <string name="business_employee_name">Имя сотрудника</string>
     <string name="business_employee_position">Должность</string>
+    <string name="business_temporary_password">Временный пароль</string>
+    <string name="business_temporary_password_hint">Минимум 8 символов: строчные и прописные буквы, цифры. Сотрудник сможет изменить пароль в профиле.</string>
     <string name="business_create_account">Создать аккаунт</string>
     <string name="business_client_search">Имя или телефон</string>
     <string name="business_clients_count">Клиентов в сети: %1$d</string>
@@ -56,7 +58,7 @@
     <string name="business_scan_customer">Сканировать QR клиента</string>
     <string name="business_confirm_payment">Принять оплату</string>
     <string name="business_payment_confirmation_note">После подтверждения запись завершится, бонусы будут начислены один раз.</string>
-    <string name="business_receipt_review_note">Заявка содержит сумму и данные клиента. Подтверждение начислит кешбэк по правилам сети.</string>
+    <string name="business_receipt_review_note">Демо-заявки содержат сумму и данные клиента. Подтверждение начислит кешбэк по правилам сети.</string>
     <string name="business_no_receipts">Заявок по чекам пока нет</string>
     <string name="business_approve_receipt">Начислить бонусы</string>
     <string name="business_receipt_approved">Бонусы начислены</string>
@@ -117,7 +119,7 @@
     <string name="business_apply_logo_change">Заменить логотип</string>
     <string name="business_apply_photos">Фото мойки для модерации</string>
     <string name="business_apply_photo_remove">Убрать фото</string>
-    <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон. Временный пароль можно один раз получить в этой заявке на этом телефоне в течение 7 дней.</string>
+    <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон, пароль — демонстрационный.</string>
     <string name="business_apply_submit">Отправить заявку</string>
     <string name="business_apply_pin_preview">Так будет выглядеть пин на карте</string>
     <string name="business_apply_service_description">Описание (необязательно)</string>
@@ -144,41 +146,13 @@
     <string name="business_my_applications">Мои заявки</string>
     <string name="business_add_service">Добавить услугу</string>
     <string name="business_network_title">Сеть моек</string>
-    <string name="business_network_calculator">30 дней бесплатно · затем 1 490 ₽ + 790 ₽ за филиал в месяц</string>
-    <string name="business_network_calc_value">%1$d моек: 1 490 ₽ + 790 ₽ × %2$d = %3$s</string>
-    <string name="business_network_calc_single">После пробного периода: 1 490 ₽ в месяц за первую мойку. Каждая следующая +790 ₽/мес.</string>
-    <string name="business_network_trial_activate">Активировать 30 дней бесплатно</string>
+    <string name="business_network_calculator">Подключение 1999 ₽ + 999 ₽ за каждый филиал сверх первого</string>
+    <string name="business_network_calc_value">%1$d моек: 1999 ₽ + 999 ₽ × %2$d = %3$s</string>
+    <string name="business_network_activate">Оформить сеть · %1$s</string>
     <string name="business_network_name">Название сети</string>
-    <string name="business_network_confirm">Активировать сеть</string>
-    <string name="business_network_payment_note">Без карты и автоматического списания. Первые 30 дней бесплатно, продление — по счёту.</string>
-    <string name="business_network_invoice_month">Месяц · %1$s</string>
-    <string name="business_network_invoice_year">Год · %1$s</string>
-    <string name="business_network_invoice_create">Сформировать заявку на счёт</string>
-    <string name="business_network_invoice_title">Заявка на счёт создана</string>
-    <string name="business_network_invoice_body">№ %1$s · %2$s</string>
-    <string name="business_network_invoice_email_hint">Отправьте заявку в поддержку — мы вышлем реквизиты. Деньги не списываются автоматически.</string>
-    <string name="business_network_invoice_email">Запросить реквизиты</string>
-    <string name="business_network_invoice_email_error">Не удалось открыть почтовое приложение. Напишите на support@lanwash.ru.</string>
+    <string name="business_network_confirm">Оформить сеть</string>
+    <string name="business_network_demo_note">Демо: оплата моделируется, сеть активируется сразу</string>
     <string name="business_network_active">Сеть «%1$s» · %2$d моек</string>
     <string name="business_network_active_subtitle">Сеть «%1$s»</string>
     <string name="cover_crop_title">Кадрирование шапки</string>
-    <string name="business_branding">Брендирование</string>
-    <string name="business_branding_subtitle">Готовые листовки с QR на клиентское приложение</string>
-    <string name="business_branding_description">Листовки для кассы и скачивание PDF</string>
-    <string name="business_branding_ready">Выберите макет — остальное готово</string>
-    <string name="business_branding_ready_body">Скачайте PDF и положите листовку у кассы. Ничего редактировать не нужно.</string>
-    <string name="business_branding_design">Дизайн листовки</string>
-    <string name="business_branding_blue">Синий</string>
-    <string name="business_branding_light">Светлый</string>
-    <string name="business_branding_dark">Тёмный</string>
-    <string name="business_branding_a4">A4 · альбомный</string>
-    <string name="business_branding_a5">A5 · книжный</string>
-    <string name="business_branding_dimensions">%1$d × %2$d мм</string>
-    <string name="business_branding_preview_description">Предпросмотр выбранной листовки LanWash</string>
-    <string name="business_branding_download">Скачать PDF</string>
-    <string name="business_branding_share">Поделиться</string>
-    <string name="business_branding_share_subject">Листовка LanWash для клиентов</string>
-    <string name="business_branding_saved">PDF сохранён</string>
-    <string name="business_branding_error">Не удалось сохранить PDF. Попробуйте ещё раз.</string>
-    <string name="business_branding_print_note">Печатайте в масштабе 100%, без обрезки. QR ведёт на клиентское приложение LanWash в RuStore.</string>
 </resources>

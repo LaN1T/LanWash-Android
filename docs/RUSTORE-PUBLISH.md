@@ -25,9 +25,9 @@ Keystore уже сгенерирован **вне репозитория**:
 
 Ключи:
 - `sign_v1` — ключ подписи приложения, срок 100 лет. Им подписан APK, его же RuStore использует для AAB.
-  SHA-256: `46:93:2C:3A:92:7E:2C:0C:06:D1:39:FD:B6:F3:96:5A:B0:82:3A:A6:EB:8B:BC:26:2F:4C:98:F9:37:97:25:9F`.
-- `upload` — ключ загрузки AAB, срок 100 лет.
-  SHA-256: `BE:40:2E:31:95:33:C6:01:8F:7B:9A:52:5A:45:E4:6B:42:4C:9A:5F:EC:C2:39:D7:34:57:EE:53:FE:61:3B:B9`.
+  SHA-256: `CA:C2:F9:81:DD:79:D7:F1:1C:0F:45:B6:88:FA:05:23:D9:A0:E9:09:18:94:B6:86:FC:49:65:05:C6:4A:04:4E`.
+- `upload` — ключ загрузки AAB, срок 25 лет.
+  SHA-256: `22:80:14:00:1A:D2:E0:E4:EF:A9:0C:45:05:AC:1D:7C:F6:26:96:21:9E:B5:1F:F1:6B:83:EA:1D:56:F1:4E:9A`.
 
 **Сохраните резервную копию** `.jks` и `.properties` в менеджер паролей или на зашифрованный носитель.
 Если потерять `sign_v1`, выпустить обновление для установленного приложения будет нельзя: RuStore принимает обновления только с той же подписью.
@@ -92,10 +92,6 @@ RuStore принимает APK и AAB. **Рекомендация — AAB:** 35 
 Если решите публиковать APK, шаги 2–5 не нужны: APK уже подписан `sign_v1`. Но при переходе с APK на AAB сертификат
 подписи должен совпадать с прошлой версией. Наш PEPK загружает именно `sign_v1`, так что переход будет без проблем.
 
-Для `ru.lanwash.business` ключи те же, но `pepk_out.zip` от `ru.lanwash.app` не подходит: `encryptionkey` RuStore выдаёт
-отдельно для каждого приложения. Для Business создайте `pepk_business_out.zip` командой из его Console. Общий файл
-`upload_certificate.pem` загрузите и в карточку Business.
-
 ## 4. Карточка и первая версия (только вручную)
 
 Источники: [требования к публикации](https://www.rustore.ru/help/en/developers/publishing-and-verifying-apps/app-publication),
@@ -104,7 +100,7 @@ RuStore принимает APK и AAB. **Рекомендация — AAB:** 35 
 Первую версию через API загрузить нельзя: черновик по API создаётся только при наличии активной версии
 ([источник](https://www.rustore.ru/help/en/work-with-rustore-api/api-upload-publication-app/create-draft-version)).
 
-1. Перед публикацией должен работать боевой сервер ([LanWash-Backend](https://github.com/LaN1T/LanWash-Backend)) с HTTPS-доменом:
+1. Перед публикацией должен работать боевой сервер ([LanWash-Backend](https://github.com/mixelka75/LanWash-Backend)) с HTTPS-доменом:
    - его адрес — в секрете `LANWASH_API_URL` или в `lanwash.api.url`;
    - в базе — хотя бы одна опубликованная мойка;
    - для «LanWash Бизнес» — тестовый аккаунт кассира для модератора.
@@ -152,7 +148,7 @@ Google вводит обязательную верификацию разраб
 
 ## 7. Прочее
 
-- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`
-  и `ru.lanwash.business` (см. `docs/SECURITY-AUDIT.md`).
+- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`,
+  `ru.lanwash.business` и `ru.lanwash.demo` (см. `docs/SECURITY-AUDIT.md`).
 - `versionCode` для каждой загрузки должен расти. В CI он равен номеру запуска workflow плюс смещение;
   локально — значение из `app/build.gradle.kts`.

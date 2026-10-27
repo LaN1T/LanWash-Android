@@ -6,7 +6,7 @@
   INVEST: Независима: чтение баланса. Правила проверяемы юнит-тестами BonusEngine.
   Потоки: UF-14.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
     • domain/BonusEngine.kt:27 кешбэк = (сумма − бонусы) × % сети, начисляется после подтверждения оплаты
     • domain/BonusEngine.kt:7 партии бонусов сгорают по сроку validityDays
     • domain/BonusEngine.kt:57 списание идёт с партий, которые сгорят раньше

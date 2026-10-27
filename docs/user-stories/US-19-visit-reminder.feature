@@ -6,7 +6,7 @@
   INVEST: Независима: фоновая задача WorkManager. Проверяема интеграционным тестом.
   Потоки: UF-19.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
     • notifications/VisitReminder.kt:135 за 2 часа до начала
     • notifications/VisitReminder.kt — Android 13+ требует разрешения уведомлений
     • notifications/VisitReminder.kt — на экране блокировки без названия мойки и времени

@@ -1,0 +1,31 @@
+@startuml UF-3.1-demo-sign-in
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-3.1 · Демо-вход для защиты (только demo-сборка)
+|Пользователь|
+start
+floating note left: **Предусловия**\n• установлена сборка «LanWash Demo»
+:Открывает экран входа;
+|Система|
+if (Сборка demo?) then (нет)
+  :Показать вход и регистрацию (LanWash)\nили вход и «Подключить мойку» (Бизнес);
+  stop
+else (да)
+  :Показать четыре плитки ролей;
+endif
+|Пользователь|
+:Нажимает плитку роли;
+|Система|
+:Войти первым встроенным\nаккаунтом этой роли;
+:Открыть стартовый экран роли;
+stop
+@enduml

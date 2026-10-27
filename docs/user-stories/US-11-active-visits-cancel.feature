@@ -6,8 +6,8 @@
   INVEST: Независима от истории (US-12). Отмена проверяема юнит-тестами.
   Потоки: UF-11.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
-    • сервер: завершённую запись отменить нельзя
+  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+    • data/LocalLanWashRepository.kt:214 завершённую запись отменить нельзя
     • domain/VisitAccounting.kt:7 резерв бонусов действует только у ожидающей записи
 
   @happy-path

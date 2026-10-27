@@ -6,9 +6,9 @@
   INVEST: Независима от регистрации: аккаунт может создать владелец или администратор. Малая: один экран и выбор аккаунта.
   Потоки: UF-2.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
-    • сервер: неверная пара телефон/пароль
-    • сервер: отключённый сотрудник не входит
+  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+    • data/LocalLanWashRepository.kt:130 неверная пара телефон/пароль
+    • data/LocalLanWashRepository.kt:564 отключённый сотрудник не входит
     • ui/AppViewModel.kt:34 выбор аккаунта — только роли этого приложения (Edition.allowed)
     • ui/AppViewModel.kt:51 аккаунт роли, которой нет в приложении, выходит с ошибкой
     • data/SessionCipher.kt — сессия шифруется ключом Android Keystore
