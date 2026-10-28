@@ -8,6 +8,7 @@
     <string name="business_receipt_review_note">Заявка содержит сумму и данные клиента. Подтверждение начислит кешбэк по правилам сети.</string>
     <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон, временный пароль появится в этой заявке.</string>
     <string name="client_booking_reminder">Напомним за 2 часа до визита. Запись сохранена в вашем аккаунте.</string>
+    <string name="client_logout_body">Машины, записи и бонусы сохранены в вашем аккаунте — войти можно снова в любой момент.</string>
     <string name="ui_logout_business_body">Данные мойки хранятся на сервере — войти можно снова в любой момент.</string>
     <string name="load_error_title">Нет связи с сервером</string>
     <string name="ui_load_error_body">Проверьте интернет и попробуйте ещё раз.</string>
