@@ -53,6 +53,8 @@ data class Review(
     val rating: Int,
     val createdAt: Long,
     val text: String,
+    /** Заполнен только у собственного отзыва клиента: по нему приложение предлагает отзыв изменить. */
+    val userId: String? = null,
 )
 
 @Serializable
@@ -86,6 +88,17 @@ enum class AppointmentStatus(val title: String) {
     EXPECTED("Ожидается"), COMPLETED("Завершено"), CANCELLED("Отменено")
 }
 
+/** Почему отменена запись. Пустая строка — записи, отменённые до появления причин. */
+object CancelReason {
+    const val CLIENT = "CLIENT"
+    const val WASH = "WASH"
+    /** Клиент не заехал в бокс в течение [NO_SHOW_MINUTES] после начала записи. */
+    const val NO_SHOW = "NO_SHOW"
+    /** Ожидающая запись прошедшего дня. */
+    const val EXPIRED = "EXPIRED"
+    const val NO_SHOW_MINUTES = 20
+}
+
 @Serializable
 data class BookedService(val id: String, val name: String, val price: Int)
 
@@ -110,8 +123,16 @@ data class Appointment(
     val carRegion: String = "",
     val subscriptionId: String? = null,
     val loyaltyRulesQuote: LoyaltyRules? = null,
+    /** Когда сотрудник отметил «Заехал в бокс». */
+    val arrivedAt: Long? = null,
+    /** [CancelReason] у отменённой записи. */
+    val cancelReason: String = "",
+    /** Визит без записи, проведённый по личному QR клиента: без поста и автомобиля. */
+    val walkIn: Boolean = false,
 ) {
     val moneyPaid: Int get() = if (subscriptionId != null) 0 else total - bonusSpend
+    /** Без отметки заезда запись отменится в этот момент. */
+    val noShowAt: Long get() = startAt + CancelReason.NO_SHOW_MINUTES * 60_000L
 }
 
 @Serializable
@@ -157,7 +178,7 @@ data class LoyaltyRules(
     val cashbackPercent: Int = 10,
     val maxSpendPercent: Int = 30,
     val validityDays: Int = 90,
-    /** Цена абонемента на 10 базовых моек, ₽. Её задаёт владелец; 0 — абонемент не продаётся. */
+    /** Только для совместимости с сервером и версиями до 1.4: абонементы теперь — [SubscriptionPlan]. */
     val subscriptionPrice: Int = 0,
 )
 
@@ -212,6 +233,8 @@ data class Employee(
     val active: Boolean = true,
     val phone: String = "",
     val userId: String = id,
+    /** Выданный пароль; владелец видит его, пока сотрудник не сменит пароль. */
+    val temporaryPassword: String = "",
 )
 
 @Serializable
@@ -235,6 +258,44 @@ data class Subscription(
     val title: String,
     val remainingVisits: Int,
     val expiresAt: Long,
+    val planId: String? = null,
+    val totalVisits: Int = 10,
+    /** Абонемент покрывает одну основную услугу без дополнительных не дороже этой суммы, ₽. */
+    val maxVisitTotal: Int = 800,
+)
+
+/** Абонемент, который продаёт сеть. Его настраивает владелец в программе лояльности. */
+@Serializable
+data class SubscriptionPlan(
+    val id: String,
+    val ownerId: String,
+    val title: String,
+    val visits: Int,
+    val price: Int,
+    val validityDays: Int,
+    val maxVisitTotal: Int,
+    val active: Boolean = true,
+    val createdAt: Long = 0L,
+) {
+    companion object {
+        const val MAX_ACTIVE = 10
+        fun validate(title: String, visits: Int, price: Int, validityDays: Int, maxVisitTotal: Int) {
+            require(title.trim().length in 2..60 && title.none { it.isISOControl() }) { "Название абонемента — от 2 до 60 символов" }
+            require(visits in 1..100) { "Количество моек — от 1 до 100" }
+            require(price in 100..100_000) { "Цена абонемента — от 100 до 100 000 ₽" }
+            require(validityDays in 1..365) { "Срок действия — от 1 до 365 дней" }
+            require(maxVisitTotal in 100..100_000) { "Стоимость одной мойки — от 100 до 100 000 ₽" }
+        }
+    }
+}
+
+/** Клиент по личному QR — для визита без записи на кассе. */
+@Serializable
+data class ClientCard(
+    val users: List<User> = emptyList(),
+    val bonusLots: List<BonusLot> = emptyList(),
+    val subscriptions: List<Subscription> = emptyList(),
+    val appointments: List<Appointment> = emptyList(),
 )
 
 @Serializable
@@ -264,8 +325,9 @@ data class AppSnapshot(
     val receiptClaims: List<ReceiptClaim> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
     val networks: List<WashNetwork> = emptyList(),
-    /** Отзывы гостей. Только для чтения: приходят из SeedData при каждом запуске и в базе не хранятся. */
+    /** Отзывы гостей. В demo отзывы-примеры приходят из SeedData при каждом запуске, в базе хранятся только отзывы клиентов. */
     val reviews: List<Review> = emptyList(),
+    val subscriptionPlans: List<SubscriptionPlan> = emptyList(),
     val currentUserId: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val ready: Boolean = false,
@@ -280,4 +342,10 @@ data class AppSnapshot(
         return (walletBalance(userId, ownerId, now) - reserved).coerceAtLeast(0)
     }
     fun rulesFor(ownerId: String): LoyaltyRules = rules.find { it.ownerId == ownerId } ?: LoyaltyRules(ownerId)
+    fun plansFor(ownerId: String): List<SubscriptionPlan> =
+        subscriptionPlans.filter { it.ownerId == ownerId && it.active }.sortedWith(compareBy<SubscriptionPlan> { it.price }.thenBy { it.createdAt })
+    /** Клиент был в мойке: оплаченная запись или принятый чек — можно оставить отзыв. */
+    fun visited(userId: String, washId: String): Boolean =
+        appointments.any { it.userId == userId && it.washId == washId && it.status == AppointmentStatus.COMPLETED } ||
+            receiptClaims.any { it.userId == userId && it.washId == washId && it.approved == true }
 }

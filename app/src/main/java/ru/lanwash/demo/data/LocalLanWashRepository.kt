@@ -52,18 +52,18 @@ class LocalLanWashRepository @Inject constructor(
                     val password = seed.builtInPassword
                     // Пустая база — первый запуск. В prod без моек в каталоге она остаётся пустой, и пересоздать её безопасно.
                     if (stored.snapshot.users.isEmpty() && stored.snapshot.washes.isEmpty() && stored.snapshot.washApplications.isEmpty()) {
-                        val seeded = SnapshotMaintenance.refresh(seed.create(clock.now()), clock.now())
+                        val seeded = SnapshotMaintenance.refresh(withLegacyPlans(seed.create(clock.now()), clock.now()), clock.now())
                         val passwords = password?.let { value -> seeded.users.map { PasswordHasher.create(it.id, value) } }.orEmpty()
                         storage.save(PersistentState(seeded, passwords))
                         credentials = passwords
                         state.value = seeded
                     } else {
-                        val fresh = SnapshotMaintenance.refresh(seed.complete(stored.snapshot, clock.now()), clock.now())
+                        val fresh = SnapshotMaintenance.refresh(withLegacyPlans(seed.complete(stored.snapshot, clock.now()), clock.now()), clock.now())
                         val repairedCredentials = stored.credentials + if (password == null) emptyList() else fresh.users.filter { user ->
                             user.id in seed.repairedIdentityIds && stored.credentials.none { it.userId == user.id }
                         }.map { PasswordHasher.create(it.id, password) }
-                        // Отзывы не хранятся в базе, поэтому при сравнении их не учитываем.
-                        if (fresh.copy(reviews = emptyList()) != stored.snapshot || repairedCredentials != stored.credentials)
+                        // В базе хранятся только отзывы клиентов, отзывы-примеры при сравнении не учитываем.
+                        if (fresh.copy(reviews = fresh.reviews.filter { it.userId != null }) != stored.snapshot || repairedCredentials != stored.credentials)
                             storage.save(PersistentState(fresh, repairedCredentials))
                         credentials = repairedCredentials
                         state.value = fresh
@@ -103,6 +103,22 @@ class LocalLanWashRepository @Inject constructor(
     override suspend fun reviews(washId: String): List<Review> {
         initialized.await()
         return state.value.reviews.filter { it.washId == washId }.sortedByDescending { it.createdAt }
+    }
+
+    override suspend fun submitReview(washId: String, rating: Int, text: String): Review = mutate { data, user ->
+        requireRole(user, Role.CLIENT)
+        val wash = requireWash(data, washId)
+        require(rating in 1..5) { "Поставьте оценку от 1 до 5" }
+        require(text.trim().length <= 1000) { "Отзыв — до 1000 символов" }
+        require(data.visited(user.id, washId)) { "Отзыв можно оставить после визита в эту мойку" }
+        val previous = data.reviews.find { it.washId == washId && it.userId == user.id }
+        val review = Review(previous?.id ?: newId("review"), washId, user.name, rating, clock.now(), text.trim(), user.id)
+        // Рейтинг мойки — среднее по всем отзывам, свой отзыв клиент может только заменить.
+        val count = wash.reviewCount + if (previous == null) 1 else 0
+        val sum = wash.rating * wash.reviewCount - (previous?.rating ?: 0) + rating
+        val rated = wash.copy(reviewCount = count, rating = Math.round(sum / count * 10) / 10.0)
+        data.copy(reviews = data.reviews.filterNot { it.id == review.id } + review,
+            washes = data.washes.map { if (it.id == washId) rated else it }) to review
     }
 
     override suspend fun signInDemo(role: Role) {
@@ -176,7 +192,13 @@ class LocalLanWashRepository @Inject constructor(
             val secret = secrets.find { it.userId == actor.id }
             require(secret != null && PasswordHasher.matches(currentPassword, secret)) { "Текущий пароль неверен" }
             require(isValidPassword(newPassword)) { "Используйте от 8 символов, буквы разного регистра и цифры" }
-            Triple(data, secrets.filterNot { it.userId == actor.id } + PasswordHasher.create(actor.id, newPassword), Unit)
+            // Выданный пароль больше не нужен: владелец его не видит, как и временный пароль из заявки.
+            val updated = data.copy(employees = data.employees.map { if (it.userId == actor.id) it.copy(temporaryPassword = "") else it },
+                washApplications = if (actor.role != Role.OWNER) data.washApplications else data.washApplications.map { application ->
+                    val ownerId = actor.ownerId ?: actor.id
+                    if (application.existingOwnerId == ownerId || data.washes.any { it.id == application.washId && it.ownerId == ownerId })
+                        application.copy(temporaryPassword = "") else application })
+            Triple(updated, secrets.filterNot { it.userId == actor.id } + PasswordHasher.create(actor.id, newPassword), Unit)
         }
     }
 
@@ -212,7 +234,9 @@ class LocalLanWashRepository @Inject constructor(
         val booking = data.appointments.find { it.id == id } ?: error("Запись не найдена")
         require(booking.userId == user.id || mayManageWash(data, user, booking.washId)) { "Нет доступа к этой записи" }
         require(booking.status != AppointmentStatus.COMPLETED) { "Завершённую мойку нельзя отменить" }
-        data.copy(appointments = data.appointments.map { if (it.id == id) it.copy(status = AppointmentStatus.CANCELLED) else it }) to Unit
+        if (booking.status == AppointmentStatus.CANCELLED) return@mutate data to Unit
+        val reason = if (booking.userId == user.id) CancelReason.CLIENT else CancelReason.WASH
+        data.copy(appointments = data.appointments.map { if (it.id == id) it.copy(status = AppointmentStatus.CANCELLED, cancelReason = reason) else it }) to Unit
     }
 
     override suspend fun completeAppointment(id: String, expectedMoneyPaid: Int?, paymentChannel: PaymentChannel,
@@ -223,7 +247,8 @@ class LocalLanWashRepository @Inject constructor(
         require(booking.status == AppointmentStatus.EXPECTED) { "Отменённую запись нельзя завершить" }
         val wash = requireWash(data, booking.washId)
         val now = clock.now()
-        require(AppointmentSelection.isExpectedToday(booking, now)) { "Подтвердить можно только запись на сегодня" }
+        // Клиент мог перепутать день и приехать раньше: запись на сегодня или на будущий день проводится как визит сейчас.
+        require(AppointmentSelection.isPayableNow(booking, now)) { "Подтвердить можно запись на сегодня или на будущие дни" }
         val quote = data.paymentQuote(booking, now)
         require(expectedMoneyPaid == null || expectedMoneyPaid == quote.moneyPaid) { "Сумма оплаты изменилась. Откройте подтверждение заново" }
         require(expectedQuote == null || expectedQuote == quote) { "Условия оплаты изменились. Откройте подтверждение заново" }
@@ -234,7 +259,8 @@ class LocalLanWashRepository @Inject constructor(
             val subscription = data.subscriptions.find { it.id == booking.subscriptionId }
             require(subscription != null && subscription.userId == booking.userId && subscription.ownerId == wash.ownerId &&
                 subscription.remainingVisits > 0 && subscription.expiresAt > now) { "Абонемент недоступен. Клиент может выбрать оплату на мойке" }
-            val complete = booking.copy(status = AppointmentStatus.COMPLETED, completedAt = now, bonusSpend = 0, cashback = 0)
+            val complete = booking.copy(status = AppointmentStatus.COMPLETED, completedAt = now, bonusSpend = 0, cashback = 0,
+                arrivedAt = booking.arrivedAt ?: now)
             val operation = WalletOperation("payment:${booking.id}", booking.userId, wash.ownerId, OperationType.PAYMENT,
                 0, now, "Мойка по абонементу · ${wash.name}", booking.id, wash.id, user.id, PaymentChannel.SUBSCRIPTION)
             return@mutate data.copy(
@@ -249,8 +275,64 @@ class LocalLanWashRepository @Inject constructor(
             booking.total, quote.bonusSpend, now, "Мойка · ${wash.name}", rulesOverride = quotedRules,
             actorUserId = user.id, paymentChannel = paymentChannel)
         val complete = booking.copy(status = AppointmentStatus.COMPLETED, completedAt = now,
-            bonusSpend = quote.bonusSpend, cashback = quote.cashback)
+            bonusSpend = quote.bonusSpend, cashback = quote.cashback, arrivedAt = booking.arrivedAt ?: now)
         settled.copy(appointments = settled.appointments.map { if (it.id == id) complete else it }) to complete
+    }
+
+    override suspend fun setArrived(appointmentId: String, arrived: Boolean): Appointment = mutate { data, user ->
+        val booking = data.appointments.find { it.id == appointmentId } ?: error("Запись не найдена")
+        requireCashier(data, user, booking.washId)
+        require(booking.status == AppointmentStatus.EXPECTED) { "Отметить заезд можно только у ожидающей записи" }
+        require(AppointmentSelection.isPayableNow(booking, clock.now())) { "Отметить заезд можно у записи на сегодня или на будущие дни" }
+        if (arrived && booking.arrivedAt != null) return@mutate data to booking
+        val updated = booking.copy(arrivedAt = if (arrived) clock.now() else null)
+        data.copy(appointments = data.appointments.map { if (it.id == appointmentId) updated else it }) to updated
+    }
+
+    override suspend fun loadClient(userId: String): User = mutate { data, user ->
+        requireRole(user, Role.EMPLOYEE)
+        require(mayManageWash(data, user, user.washId.orEmpty())) { "Подтверждать оплату и чеки может только сотрудник этой мойки" }
+        val client = data.users.find { it.id == userId && it.role == Role.CLIENT }
+            ?: error("Клиент не найден. Попросите показать личный QR из приложения LanWash")
+        data to client
+    }
+
+    override suspend fun completeWalkIn(clientId: String, serviceIds: List<String>, bonusSpend: Int, paymentChannel: PaymentChannel,
+        subscriptionId: String?): Appointment = mutate { data, user ->
+        val washId = user.washId.orEmpty()
+        requireCashier(data, user, washId)
+        val wash = requireWash(data, washId)
+        val client = data.users.find { it.id == clientId && it.role == Role.CLIENT }
+            ?: error("Клиент не найден. Попросите показать личный QR из приложения LanWash")
+        val selected = data.services.filter { it.id in serviceIds && it.washId == washId && it.enabled }
+        require(selected.size == serviceIds.distinct().size && selected.count { !it.extra } == 1) { "Выберите одну основную услугу" }
+        val now = clock.now()
+        val total = selected.sumOf { it.price }
+        val rules = data.rulesFor(wash.ownerId)
+        val visit = Appointment(newId("visit"), client.id, washId, "", selected.map { it.id }, now, selected.sumOf { it.durationMinutes }, total,
+            status = AppointmentStatus.COMPLETED, post = 0, completedAt = now, serviceQuotes = selected.map { BookedService(it.id, it.name, it.price) },
+            loyaltyRulesQuote = rules, arrivedAt = now, walkIn = true)
+        if (subscriptionId != null) {
+            val subscription = data.subscriptions.find { it.id == subscriptionId && it.userId == client.id && it.ownerId == wash.ownerId }
+            require(subscription != null && subscription.expiresAt > now) { "Абонемент не подходит для этой мойки или истёк" }
+            val reservations = data.appointments.count { it.subscriptionId == subscriptionId && it.isReservationActive(now) }
+            require(subscription.remainingVisits > reservations) { "Все оставшиеся мойки абонемента уже зарезервированы" }
+            require(selected.size == 1 && total <= subscription.maxVisitTotal) {
+                "Абонемент покрывает одну основную услугу до ${subscription.maxVisitTotal} ₽ без дополнительных"
+            }
+            val paid = visit.copy(subscriptionId = subscription.id)
+            val operation = WalletOperation("payment:${visit.id}", client.id, wash.ownerId, OperationType.PAYMENT, 0, now,
+                "Мойка по абонементу · ${wash.name}", visit.id, washId, user.id, PaymentChannel.SUBSCRIPTION)
+            return@mutate data.copy(appointments = data.appointments + paid, operations = data.operations + operation,
+                subscriptions = data.subscriptions.map { if (it.id == subscription.id) it.copy(remainingVisits = it.remainingVisits - 1) else it }) to paid
+        }
+        require(paymentChannel in setOf(PaymentChannel.CASHIER, PaymentChannel.CASH, PaymentChannel.CASHIER_CARD)) { "Выберите канал оплаты на кассе" }
+        val balance = spendableBalance(data, client.id, wash.ownerId, now)
+        require(bonusSpend in 0..BonusEngine.maxSpend(total, balance, rules)) { "Превышен лимит списания или бонусы уже зарезервированы" }
+        val settled = BonusEngine.settle(data, client.id, wash.ownerId, washId, visit.id, total, bonusSpend, now,
+            "Визит без записи · ${wash.name}", actorUserId = user.id, paymentChannel = paymentChannel)
+        val paid = visit.copy(bonusSpend = bonusSpend, cashback = BonusEngine.cashback(total, bonusSpend, rules))
+        settled.copy(appointments = settled.appointments + paid) to paid
     }
 
     override suspend fun addCar(brand: String, model: String, plate: String, region: String): Car = mutate { data, user ->
@@ -354,6 +436,36 @@ class LocalLanWashRepository @Inject constructor(
         }
     }
 
+    override suspend fun updateWashApplication(id: String, contactName: String, washName: String, address: String, posts: Int, description: String) = mutate { data, user ->
+        requireRole(user, Role.ADMIN)
+        val application = data.washApplications.find { it.id == id }
+        require(application != null && application.status == ApplicationStatus.PENDING) { "Заявка не найдена или уже рассмотрена" }
+        require(contactName.trim().length in 2..60) { "Введите имя от 2 до 60 символов" }
+        require(washName.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
+        require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
+        require(posts in 1..20) { "Укажите от 1 до 20 постов" }
+        require(description.trim().length <= 500) { "Описание должно содержать до 500 символов" }
+        data.copy(washApplications = data.washApplications.map { if (it.id == id) it.copy(contactName = contactName.trim(),
+            washName = washName.trim(), address = address.trim(), posts = posts, description = description.trim()) else it }) to Unit
+    }
+
+    override suspend fun adminUpdateWash(id: String, name: String, address: String, latitude: Double, longitude: Double, posts: Int,
+        hours: String, description: String) = mutate { data, user ->
+        requireRole(user, Role.ADMIN)
+        val wash = requireWash(data, id)
+        require(name.trim().length in 2..80) { "Название должно содержать от 2 до 80 символов" }
+        require(address.trim().length in 5..160) { "Адрес должен содержать от 5 до 160 символов" }
+        require(posts in 1..20) { "Укажите от 1 до 20 постов" }
+        require(isValidWashHours(hours.trim())) { "Введите время работы в формате ЧЧ:ММ–ЧЧ:ММ или «Круглосуточно»" }
+        require(description.trim().length <= 500) { "Описание должно содержать до 500 символов" }
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0) { "Поставьте точку мойки на карте" }
+        require(posts >= wash.posts || data.appointments.none { it.washId == id && it.status == AppointmentStatus.EXPECTED && it.post > posts }) {
+            "На убираемые посты есть записи. Сначала перенесите или отмените их"
+        }
+        data.copy(washes = data.washes.map { if (it.id == id) it.copy(name = name.trim(), address = address.trim(), latitude = latitude,
+            longitude = longitude, posts = posts, hours = hours.trim(), description = description.trim()) else it }) to Unit
+    }
+
     override suspend fun addService(washId: String, name: String, description: String, price: Int, durationMinutes: Int, extra: Boolean): Service = mutate { data, user ->
         requireRole(user, Role.OWNER)
         requireWash(data, washId)
@@ -408,15 +520,29 @@ class LocalLanWashRepository @Inject constructor(
                 extra = extra, enabled = enabled) else it }) to Unit
     }
 
-    override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int, subscriptionPrice: Int) = mutate { data, user ->
+    override suspend fun updateLoyaltyRules(cashbackPercent: Int, maxSpendPercent: Int, validityDays: Int) = mutate { data, user ->
         requireRole(user, Role.OWNER)
         val ownerId = user.ownerId ?: user.id
-        val rules = LoyaltyRules(ownerId, cashbackPercent, maxSpendPercent, validityDays, subscriptionPrice)
+        val rules = LoyaltyRules(ownerId, cashbackPercent, maxSpendPercent, validityDays)
         BonusEngine.validateRules(rules)
         data.copy(rules = data.rules.filterNot { it.ownerId == ownerId } + rules) to Unit
     }
 
-    override suspend fun addEmployee(washId: String, name: String, position: String, phone: String, temporaryPassword: String): Employee = transaction { data, actor, secrets ->
+    override suspend fun saveSubscriptionPlan(id: String?, title: String, visits: Int, price: Int, validityDays: Int, maxVisitTotal: Int,
+        active: Boolean): SubscriptionPlan = mutate { data, user ->
+        requireRole(user, Role.OWNER)
+        val ownerId = user.ownerId ?: user.id
+        SubscriptionPlan.validate(title, visits, price, validityDays, maxVisitTotal)
+        val existing = id?.let { planId -> data.subscriptionPlans.find { it.id == planId && it.ownerId == ownerId } ?: error("Абонемент не найден") }
+        if (existing == null) require(data.subscriptionPlans.count { it.ownerId == ownerId && it.active } < SubscriptionPlan.MAX_ACTIVE) {
+            "В сети может быть до 10 действующих абонементов"
+        }
+        val plan = SubscriptionPlan(existing?.id ?: newId("plan"), ownerId, title.trim(), visits, price, validityDays, maxVisitTotal, active,
+            existing?.createdAt ?: clock.now())
+        data.copy(subscriptionPlans = data.subscriptionPlans.filterNot { it.id == plan.id } + plan) to plan
+    }
+
+    override suspend fun addEmployee(washId: String, name: String, position: String, phone: String): Employee = transaction { data, actor, secrets ->
         val owner = requireUser(data, actor)
         requireRole(owner, Role.OWNER)
         require(mayManageWash(data, owner, washId)) { "Нет доступа к этой мойке" }
@@ -430,9 +556,11 @@ class LocalLanWashRepository @Inject constructor(
             generated
         }
         require(isValidPhone(employeePhone) && data.users.none { it.phone == employeePhone }) { "Телефон неверен или уже используется" }
-        require(isValidPassword(temporaryPassword)) { "Временный пароль слишком простой" }
+        // Пароль придумывает приложение, как владельцу при одобрении заявки; владелец видит его, пока сотрудник не сменит пароль.
+        val temporaryPassword = generateTemporaryPassword()
         val id = newId("employee")
-        val employee = Employee(id, owner.ownerId ?: owner.id, washId, name.trim(), position.trim(), phone = employeePhone)
+        val employee = Employee(id, owner.ownerId ?: owner.id, washId, name.trim(), position.trim(), phone = employeePhone,
+            temporaryPassword = temporaryPassword)
         val employeeUser = User(id, name.trim(), employeePhone, Role.EMPLOYEE, employee.ownerId, washId)
         Triple(data.copy(employees = data.employees + employee, users = data.users + employeeUser),
             secrets + PasswordHasher.create(id, temporaryPassword), employee)
@@ -480,12 +608,12 @@ class LocalLanWashRepository @Inject constructor(
         data.copy(receiptClaims = data.receiptClaims + claim) to claim
     }
 
-    override suspend fun purchaseSubscription(ownerId: String): Subscription = mutate { data, user ->
+    override suspend fun purchaseSubscription(planId: String): Subscription = mutate { data, user ->
         requireRole(user, Role.CLIENT)
-        require(data.washes.any { it.ownerId == ownerId && it.published }) { "Сеть моек не найдена" }
-        require(data.rulesFor(ownerId).subscriptionPrice > 0) { "Абонемент в этой сети не продаётся" }
-        val subscription = Subscription(newId("subscription"), user.id, ownerId, "10 базовых моек · демо", 10,
-            clock.now() + 30L * BonusEngine.DAY_MILLIS)
+        val plan = data.subscriptionPlans.find { it.id == planId && it.active } ?: error("Абонемент в этой сети пока не продаётся")
+        require(data.washes.any { it.ownerId == plan.ownerId && it.published }) { "Сеть моек не найдена" }
+        val subscription = Subscription(newId("subscription"), user.id, plan.ownerId, plan.title, plan.visits,
+            clock.now() + plan.validityDays * BonusEngine.DAY_MILLIS, plan.id, plan.visits, plan.maxVisitTotal)
         data.copy(subscriptions = data.subscriptions + subscription) to subscription
     }
 
@@ -500,8 +628,8 @@ class LocalLanWashRepository @Inject constructor(
         val wash = requireWash(data, booking.washId)
         val subscription = data.subscriptions.find { it.id == subscriptionId && it.userId == user.id && it.ownerId == wash.ownerId }
         require(subscription != null && subscription.expiresAt > clock.now() && booking.startAt < subscription.expiresAt) { "Абонемент не подходит для этой мойки или истёк" }
-        require(booking.serviceIds.size == 1 && booking.total <= 800 && data.services.any { it.id == booking.serviceIds.single() && !it.extra }) {
-            "Абонемент покрывает одну базовую мойку до 800 ₽ без дополнительных услуг"
+        require(booking.serviceIds.size == 1 && booking.total <= subscription.maxVisitTotal && data.services.any { it.id == booking.serviceIds.single() && !it.extra }) {
+            "Абонемент покрывает одну основную услугу до ${subscription.maxVisitTotal} ₽ без дополнительных"
         }
         val reservations = data.appointments.count { it.subscriptionId == subscriptionId && it.isReservationActive(clock.now()) && it.id != appointmentId }
         require(subscription.remainingVisits > reservations) { "Все оставшиеся мойки уже зарезервированы" }
@@ -581,6 +709,15 @@ class LocalLanWashRepository @Inject constructor(
     }
 
     private fun newId(prefix: String) = "$prefix-${UUID.randomUUID()}"
+
+    /** Прежняя цена «10 базовых моек» из правил становится первым абонементом сети (как миграция на сервере). */
+    private fun withLegacyPlans(data: AppSnapshot, now: Long): AppSnapshot {
+        val legacy = data.rules.filter { rules -> rules.subscriptionPrice in 100..100_000 && data.subscriptionPlans.none { it.ownerId == rules.ownerId } }
+        if (legacy.isEmpty() && data.rules.all { it.subscriptionPrice == 0 }) return data
+        return data.copy(subscriptionPlans = data.subscriptionPlans + legacy.map { rules ->
+            SubscriptionPlan("plan-${rules.ownerId}", rules.ownerId, "10 базовых моек", 10, rules.subscriptionPrice, 30, 800, createdAt = now)
+        }, rules = data.rules.map { it.copy(subscriptionPrice = 0) })
+    }
     private fun generateTemporaryPassword(): String {
         val letters = "abcdefghjkmnpqrstuvwxyz"
         val word = (1..4).map { letters.random() }.joinToString("")

@@ -77,7 +77,7 @@ fun QrScreen(snapshot: AppSnapshot, appointmentId: String?, onBack: () -> Unit) 
                 val quote = if (appointment.status == AppointmentStatus.EXPECTED) snapshot.paymentQuote(appointment, now) else null
                 LwCard(Modifier.fillMaxWidth(), spacing = 10.dp) {
                     if (appointment.carPlate.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(appointment.carTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text(appointment.carTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2)
                         RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
                     }
                     LwKeyValue(stringResource(R.string.client_pay_at_wash),

@@ -114,7 +114,7 @@
     <string name="ui_repeat">Повторить</string>
     <string name="ui_repeat_booking">Записаться снова</string>
     <string name="ui_paid">Оплачено</string>
-    <string name="ui_subscription_not_eligible">Абонемент действует на базовую мойку до 800 ₽ без доп. услуг — для этой записи оплата на месте.</string>
+    <string name="ui_subscription_not_eligible">Абонемент покрывает одну основную услугу без дополнительных и до своей суммы — для этой записи оплата на месте.</string>
 
     <!-- Кошелёк -->
     <string name="ui_wallet_subtitle">Бонусы копятся в каждой сети отдельно</string>
@@ -122,10 +122,7 @@
     <string name="ui_wallet_reserved">%1$s отложено под записи</string>
     <string name="ui_wallet_expiry">%1$s сгорят %2$s</string>
     <string name="ui_where_to_spend">Где потратить</string>
-    <string name="ui_subscription_offer_title">10 базовых моек</string>
     <string name="ui_subscription_left">Осталось %1$d %2$s</string>
-    <string name="ui_subscription_buy_title">Абонемент в «%1$s»</string>
-    <string name="ui_subscription_price">Цена: %1$s за 10 моек.</string>
     <string name="ui_subscription_buy_note">В демо покупка моделируется — деньги не списываются.</string>
     <string name="ui_subscription_bought">Абонемент оформлен</string>
     <string name="ui_operations">Операции</string>
@@ -151,7 +148,6 @@
     <string name="ui_next_car">Следующая машина</string>
     <string name="ui_to_collect">К оплате %1$s</string>
     <string name="ui_plus_bonuses">+%1$s</string>
-    <string name="ui_scan_short">Скан</string>
     <string name="ui_no_more_today">На сегодня всё</string>
     <string name="ui_no_more_today_body">Новых записей до конца дня нет. Клиента без записи можно провести по его QR.</string>
     <string name="ui_later_today">Дальше сегодня</string>
@@ -174,7 +170,6 @@
     <string name="ui_hello">Добрый день, %1$s</string>
     <string name="ui_owner_washes_count">%1$d %2$s</string>
     <string name="ui_average_check">Средний чек %1$s</string>
-    <string name="ui_wash_now">Свободно %1$d из %2$d · записей до конца дня: %3$d</string>
     <string name="ui_visits_total">Всего %1$d</string>
     <string name="ui_revenue_30d">Выручка за 30 дней</string>
     <string name="ui_posts_short">Постов: %1$d</string>
@@ -208,10 +203,6 @@
     <string name="ui_address_hint">Точку на карте уточнит администратор при проверке</string>
     <string name="ui_posts_hint">Сколько машин моете одновременно</string>
     <string name="ui_services_intro">Клиент выбирает одну основную услугу и сколько угодно дополнительных.</string>
-    <string name="ui_preset_basic">Базовая мойка</string>
-    <string name="ui_preset_complex">Комплексная мойка</string>
-    <string name="ui_preset_tires">Чернение шин</string>
-    <string name="ui_preset_vacuum">Пылесос салона</string>
     <string name="ui_logo_hint">Кадрируем по кругу — так логотип появится на пине карты.</string>
     <string name="ui_cover_hint">Фото мойки снаружи, 16:9</string>
     <string name="ui_photos_hint">Пост изнутри и вывеска с адресом — так проверка пройдёт быстрее. Клиенты эти фото не увидят.</string>

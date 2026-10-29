@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -68,15 +69,20 @@ fun rememberReviews(washId: String, load: suspend (String) -> List<Review>): Pai
 
 private const val COLLAPSED_COUNT = 3
 
+/** [onWrite] — клиент был в мойке и может оставить или изменить свой отзыв; null — кнопки нет. */
 @Composable
-fun ReviewsSection(wash: Wash, state: ReviewsState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun ReviewsSection(wash: Wash, state: ReviewsState, onRetry: () -> Unit, modifier: Modifier = Modifier, userId: String? = null,
+    onWrite: ((Review?) -> Unit)? = null) {
     var showAll by rememberSaveable(wash.id) { mutableStateOf(false) }
     Column(modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val total = (state as? ReviewsState.Loaded)?.reviews?.size ?: 0
+        val mine = (state as? ReviewsState.Loaded)?.reviews?.find { userId != null && it.userId == userId }
         LwSectionTitle(stringResource(R.string.wash_reviews),
             action = if (total > COLLAPSED_COUNT) stringResource(if (showAll) R.string.ui_reviews_collapse else R.string.ui_reviews_all, total) else null,
             onAction = { showAll = !showAll })
         if (wash.reviewCount > 0) RatingSummary(wash)
+        if (onWrite != null && state is ReviewsState.Loaded) LwButton(stringResource(if (mine == null) R.string.review_leave else R.string.review_edit),
+            { onWrite(mine) }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, icon = Icons.Rounded.RateReview, height = 48.dp)
         when (state) {
             ReviewsState.Loading -> repeat(2) { ReviewSkeleton() }
             ReviewsState.Failed -> LwCard(spacing = 10.dp) {
@@ -95,8 +101,10 @@ fun ReviewsSection(wash: Wash, state: ReviewsState, onRetry: () -> Unit, modifie
                     Text(stringResource(R.string.ui_reviews_empty), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 }
             } else {
-                val visible = if (showAll) state.reviews else state.reviews.take(COLLAPSED_COUNT)
-                visible.forEach { ReviewCard(it) }
+                // Свой отзыв — первым, чтобы клиент видел, что он опубликован.
+                val ordered = listOfNotNull(mine) + state.reviews.filter { it.id != mine?.id }
+                val visible = if (showAll) ordered else ordered.take(COLLAPSED_COUNT)
+                visible.forEach { ReviewCard(it, mine = it.id == mine?.id) }
             }
         }
     }
@@ -118,7 +126,7 @@ private fun RatingSummary(wash: Wash) {
 }
 
 @Composable
-private fun ReviewCard(review: Review) {
+private fun ReviewCard(review: Review, mine: Boolean = false) {
     var expanded by rememberSaveable(review.id) { mutableStateOf(false) }
     var overflows by remember(review.id) { mutableStateOf(false) }
     LwCard(spacing = 10.dp) {
@@ -128,11 +136,12 @@ private fun ReviewCard(review: Review) {
             }
             Column(Modifier.weight(1f)) {
                 Text(review.author, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(reviewDate(review.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(listOfNotNull(reviewDate(review.createdAt), stringResource(R.string.review_mine).takeIf { mine }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Stars(review.rating.toDouble(), 16.dp)
         }
-        Text(review.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+        if (review.text.isNotBlank()) Text(review.text, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow })
         if (overflows || expanded) Text(stringResource(if (expanded) R.string.ui_reviews_less else R.string.ui_reviews_more),
             Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { expanded = !expanded }.padding(vertical = 6.dp),
@@ -172,6 +181,27 @@ private fun ReviewSkeleton() {
         }
         Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(placeholder))
         Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(placeholder))
+    }
+}
+
+/** Оценка звёздами и текст отзыва; [previous] — свой прежний отзыв, его можно изменить. */
+@Composable
+fun ReviewSheet(washName: String, previous: Review?, loading: Boolean, error: String?, onDismiss: () -> Unit, onSend: (Int, String) -> Unit) {
+    var rating by rememberSaveable { mutableIntStateOf(previous?.rating ?: 0) }
+    var text by rememberSaveable { mutableStateOf(previous?.text.orEmpty()) }
+    LwSheet(onDismiss, locked = loading) {
+        LwSheetTitle(stringResource(R.string.review_title), washName + "\n" + stringResource(R.string.review_body), Icons.Rounded.RateReview)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            (1..5).forEach { value ->
+                val label = stringResource(R.string.review_star, value)
+                Icon(if (value <= rating) Icons.Rounded.Star else Icons.Rounded.StarBorder, label,
+                    Modifier.size(52.dp).clip(CircleShape).clickable(enabled = !loading, role = Role.Button) { rating = value }.padding(6.dp),
+                    tint = if (value <= rating) MaterialTheme.extendedColors.warning else MaterialTheme.colorScheme.outline)
+            }
+        }
+        LwTextField(text, { text = it.take(1000) }, stringResource(R.string.review_text), enabled = !loading, singleLine = false, minLines = 3)
+        LwErrorText(error)
+        LwButton(stringResource(R.string.review_send), { onSend(rating, text.trim()) }, Modifier.fillMaxWidth(), enabled = rating in 1..5, loading = loading)
     }
 }
 

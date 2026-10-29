@@ -48,12 +48,14 @@ fun VisitsScreen(
     onRepeat: (String) -> Unit,
     onWallet: () -> Unit,
     onUseSubscription: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    onSubmitReview: ((String, Int, String, () -> Unit) -> Unit)? = null,
     loading: Boolean = false,
     error: String? = null,
 ) {
     val user = snapshot.currentUser ?: return
     val now = rememberAppNow()
     var history by rememberSaveable { mutableStateOf(false) }
+    var reviewWashId by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var cancelId by rememberSaveable { mutableStateOf<String?>(null) }
     var subscriptionAppointmentId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,7 +135,13 @@ fun VisitsScreen(
             onCancel = { detailId = null; cancelId = appointment.id },
             onPayWithSubscription = { detailId = null; subscriptionAppointmentId = appointment.id },
             onPayAtWash = { onUseSubscription(appointment.id, "") { detailId = null } },
-            onRepeat = { detailId = null; onRepeat(appointment.washId) })
+            onRepeat = { detailId = null; onRepeat(appointment.washId) },
+            onRate = if (onSubmitReview != null && appointment.status == AppointmentStatus.COMPLETED) {
+                { detailId = null; reviewWashId = appointment.washId } } else null)
+    }
+    reviewWashId?.let { washId ->
+        ru.lanwash.demo.ui.map.ReviewSheet(snapshot.washes.find { it.id == washId }?.name.orEmpty(), null, loading, error,
+            onDismiss = { reviewWashId = null }) { rating, text -> onSubmitReview?.invoke(washId, rating, text) { reviewWashId = null } }
     }
     snapshot.appointments.find { it.id == cancelId }?.let { appointment ->
         LwConfirmSheet(
@@ -267,7 +275,8 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
         // названия и длинное слово вроде «Комплексная» рвётся посимвольно. Название — в одну строку.
         LwListRow(
             title = title,
-            subtitle = listOfNotNull(clientDate(entry.time), wash?.name?.substringAfter("·")?.trim()).joinToString(" · "),
+            subtitle = listOfNotNull(clientDate(entry.time), wash?.name?.substringAfter("·")?.trim(),
+                stringResource(R.string.walkin_short).takeIf { appointment?.walkIn == true }).joinToString(" · "),
             leading = { DateBadge(entry.time) },
             trailing = {},
             onClick = if (appointment != null) onOpen else null,
@@ -275,7 +284,7 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
             titleMaxLines = 1,
             subtitleMaxLines = 1,
             below = {
-                RowMeta({ appointment?.let { AppointmentBadge(it.status) } ?: LwStatus(stringResource(R.string.ui_receipt_badge), Tone.BRAND, icon = Icons.Rounded.Receipt) },
+                RowMeta({ appointment?.let { AppointmentBadge(it.status, it.cancelReason) } ?: LwStatus(stringResource(R.string.ui_receipt_badge), Tone.BRAND, icon = Icons.Rounded.Receipt) },
                     if (cancelled) null else money(paid), cashback)
             },
         )
@@ -297,22 +306,29 @@ private fun AppointmentSheet(
     onPayWithSubscription: () -> Unit,
     onPayAtWash: () -> Unit,
     onRepeat: () -> Unit,
+    onRate: (() -> Unit)? = null,
 ) {
     val user = snapshot.currentUser ?: return
     val expected = appointment.status == AppointmentStatus.EXPECTED
     val quote = if (expected) snapshot.paymentQuote(appointment, now) else null
     val wash = snapshot.washes.find { it.id == appointment.washId }
     val base = snapshot.services.find { it.id == appointment.serviceIds.singleOrNull() }
-    val eligible = expected && appointment.total in 1..800 && base?.extra == false
-    val hasSubscription = snapshot.subscriptions.any { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 && it.expiresAt > maxOf(now, appointment.startAt) }
+    val usable = snapshot.subscriptions.filter { it.userId == user.id && it.ownerId == wash?.ownerId && availableSubscriptionVisits(snapshot, it) > 0 &&
+        it.expiresAt > maxOf(now, appointment.startAt) }
+    // Абонемент покрывает одну основную услугу без дополнительных не дороже своего потолка.
+    val eligible = expected && appointment.serviceIds.size == 1 && base?.extra == false &&
+        usable.any { appointment.total in 1..it.maxVisitTotal }
+    val hasSubscription = usable.isNotEmpty()
     LwSheet(onDismiss, locked = loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(relativeDayTime(appointment.startAt), style = MaterialTheme.typography.headlineSmall)
                 Text(wash?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            AppointmentBadge(appointment.status)
+            AppointmentBadge(appointment.status, appointment.cancelReason)
         }
+        if (appointment.status == AppointmentStatus.CANCELLED && appointment.cancelReason == CancelReason.NO_SHOW)
+            LwNote(stringResource(R.string.cancel_reason_no_show) + ". " + stringResource(R.string.ui_cancel_bonus_released), tone = Tone.WARNING, icon = Icons.Rounded.Info)
         if (appointment.carTitle.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(appointment.carTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
@@ -336,17 +352,25 @@ private fun AppointmentSheet(
             LwButton(stringResource(R.string.client_show_qr), onQr, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCode2, enabled = !loading)
             LwButton(stringResource(R.string.client_cancel_booking), onCancel, Modifier.fillMaxWidth(), LwButtonStyle.GHOST, enabled = !loading)
         } else if (wash?.published == true) {
+            if (onRate != null) LwButton(stringResource(R.string.review_rate), onRate, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, icon = Icons.Rounded.RateReview)
             LwButton(stringResource(R.string.ui_repeat_booking), onRepeat, Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay)
         }
     }
 }
 
 @Composable
-internal fun AppointmentBadge(status: AppointmentStatus) {
+internal fun AppointmentBadge(status: AppointmentStatus, cancelReason: String = "") {
     when (status) {
         AppointmentStatus.EXPECTED -> LwStatus(stringResource(R.string.client_status_expected), Tone.WARNING, icon = Icons.Rounded.Schedule)
         AppointmentStatus.COMPLETED -> LwStatus(stringResource(R.string.client_status_done), Tone.SUCCESS, icon = Icons.Rounded.Check)
-        AppointmentStatus.CANCELLED -> LwStatus(stringResource(R.string.client_status_canceled), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+        // Причина видна прямо в истории: неявка, отмена клиентом или мойкой.
+        AppointmentStatus.CANCELLED -> when (cancelReason) {
+            CancelReason.NO_SHOW -> LwStatus(stringResource(R.string.cancel_reason_no_show), Tone.ERROR, icon = Icons.Rounded.TimerOff)
+            CancelReason.CLIENT -> LwStatus(stringResource(R.string.cancel_reason_client), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+            CancelReason.WASH -> LwStatus(stringResource(R.string.cancel_reason_wash), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+            CancelReason.EXPIRED -> LwStatus(stringResource(R.string.cancel_reason_expired), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+            else -> LwStatus(stringResource(R.string.client_status_canceled), Tone.NEUTRAL, icon = Icons.Rounded.Close)
+        }
     }
 }
 
@@ -373,7 +397,7 @@ fun WalletScreen(
         ).distinct()
     var selectedOwner by rememberSaveable { mutableStateOf(owners.firstOrNull().orEmpty()) }
     var operationsSheet by rememberSaveable { mutableStateOf(false) }
-    var buySheet by rememberSaveable { mutableStateOf(false) }
+    var buyPlanId by rememberSaveable { mutableStateOf<String?>(null) }
     var receiptSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(owners) { if (selectedOwner !in owners) selectedOwner = owners.firstOrNull().orEmpty() }
     val rules = snapshot.rulesFor(selectedOwner)
@@ -382,6 +406,7 @@ fun WalletScreen(
     val expiryLot = snapshot.bonusLots.filter { it.userId == user.id && it.ownerId == selectedOwner && it.remaining > 0 && it.expiresAt > now }.minByOrNull { it.expiresAt }
     val operations = snapshot.operations.filter { it.userId == user.id && it.ownerId == selectedOwner }.sortedByDescending(WalletOperation::createdAt)
     val subscriptions = snapshot.subscriptions.filter { it.userId == user.id && it.ownerId == selectedOwner }
+    val plans = snapshot.plansFor(selectedOwner)
     val claims = snapshot.receiptClaims.filter { it.userId == user.id }.sortedByDescending(ReceiptClaim::createdAt)
 
     Column(Modifier.fillMaxSize()) {
@@ -414,21 +439,21 @@ fun WalletScreen(
                 }
             }
         }
-        // Цену задаёт владелец сети; при 0 абонемент не продаётся и предложения нет.
-        if (subscriptions.isNotEmpty() || rules.subscriptionPrice > 0) item { LwSectionTitle(stringResource(R.string.client_subscriptions)) }
+        // Абонементы настраивает владелец сети; если ни одного нет в продаже, предложений нет.
+        if (subscriptions.isNotEmpty() || plans.isNotEmpty()) item { LwSectionTitle(stringResource(R.string.client_subscriptions)) }
         items(subscriptions, key = { it.id }) { subscription -> SubscriptionCard(snapshot, subscription) }
-        if (rules.subscriptionPrice > 0) item {
+        items(plans, key = { "plan-" + it.id }) { plan ->
             LwCard(spacing = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LwIconTile(Icons.Rounded.CardMembership)
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ui_subscription_offer_title), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.client_subscription_conditions), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(plan.title, style = MaterialTheme.typography.titleSmall)
+                        Text(planOffer(plan), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(money(rules.subscriptionPrice), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(money(plan.price), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                LwButton(stringResource(R.string.client_subscription_buy), { buySheet = true }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
-                    enabled = !loading && selectedOwner.isNotEmpty())
+                LwButton(stringResource(R.string.client_subscription_buy), { buyPlanId = plan.id }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
+                    enabled = !loading)
             }
         }
         item { LwSectionTitle(stringResource(R.string.ui_operations), action = if (operations.size > 4) stringResource(R.string.ui_all) else null, onAction = { operationsSheet = true }) }
@@ -470,13 +495,16 @@ fun WalletScreen(
         LwSheetTitle(stringResource(R.string.client_wallet_history), networkName(snapshot, selectedOwner))
         LwGroup { operations.forEachIndexed { index, op -> if (index > 0) LwDivider(); OperationRow(snapshot, op) } }
     }
-    if (buySheet && rules.subscriptionPrice > 0) LwConfirmSheet(
-        title = stringResource(R.string.ui_subscription_buy_title, networkName(snapshot, selectedOwner)),
-        body = stringResource(R.string.ui_subscription_price, money(rules.subscriptionPrice)) + "\n" +
-            stringResource(R.string.client_subscription_conditions) + "\n" + stringResource(R.string.ui_subscription_buy_note),
-        confirm = stringResource(R.string.client_subscription_buy),
-        onConfirm = { onPurchaseSubscription(selectedOwner) { buySheet = false } },
-        onDismiss = { buySheet = false }, loading = loading, error = error, icon = Icons.Rounded.CardMembership)
+    snapshot.subscriptionPlans.find { it.id == buyPlanId && it.active }?.let { plan ->
+        LwConfirmSheet(
+            title = stringResource(R.string.plans_buy_title, plan.title),
+            body = stringResource(R.string.plans_buy_body, money(plan.price), "${plan.visits} ${plural(plan.visits, "мойка", "мойки", "моек")}",
+                "${plan.validityDays} ${plural(plan.validityDays, "день", "дня", "дней")}", networkName(snapshot, plan.ownerId), money(plan.maxVisitTotal)) +
+                "\n" + stringResource(R.string.ui_subscription_buy_note),
+            confirm = stringResource(R.string.plans_buy, money(plan.price)),
+            onConfirm = { onPurchaseSubscription(plan.id) { buyPlanId = null } },
+            onDismiss = { buyPlanId = null }, loading = loading, error = error, icon = Icons.Rounded.CardMembership)
+    }
     if (receiptSheet) ReceiptSheet(snapshot, loading, error, onDismiss = { receiptSheet = false }) { washId, amount, photo ->
         onSubmitReceipt(washId, amount, photo) { receiptSheet = false }
     }
@@ -485,7 +513,7 @@ fun WalletScreen(
 @Composable
 private fun SubscriptionCard(snapshot: AppSnapshot, subscription: Subscription) {
     val left = availableSubscriptionVisits(snapshot, subscription)
-    val total = maxOf(10, subscription.remainingVisits)
+    val total = maxOf(subscription.totalVisits, subscription.remainingVisits)
     LwCard(spacing = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(subscription.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -496,10 +524,16 @@ private fun SubscriptionCard(snapshot: AppSnapshot, subscription: Subscription) 
                 Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(if (index < left) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh))
             }
         }
-        Text(stringResource(R.string.ui_subscription_left, left, plural(left, "мойка", "мойки", "моек")), style = MaterialTheme.typography.bodyMedium,
+        Text(stringResource(R.string.ui_subscription_left, left, plural(left, "мойка", "мойки", "моек")) + " · " +
+            stringResource(R.string.plans_cap_line, money(subscription.maxVisitTotal)), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+@Composable
+private fun planOffer(plan: SubscriptionPlan): String = stringResource(R.string.plans_offer_body,
+    "${plan.visits} ${plural(plan.visits, "мойка", "мойки", "моек")}", stringResource(R.string.plans_cap_line, money(plan.maxVisitTotal)),
+    "${plan.validityDays} ${plural(plan.validityDays, "день", "дня", "дней")}")
 
 @Composable
 private fun OperationRow(snapshot: AppSnapshot, operation: WalletOperation) {

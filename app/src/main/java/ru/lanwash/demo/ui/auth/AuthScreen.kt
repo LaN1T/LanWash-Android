@@ -28,6 +28,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as ControlRole
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,11 +94,15 @@ fun AuthScreen(
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(consent, enabled = !loading, role = ControlRole.Checkbox) { consent = it }
                             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(consent, onCheckedChange = null, enabled = !loading, modifier = Modifier.padding(12.dp))
-                            Text(stringResource(R.string.client_consent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ConsentText()
                         }
                     }
                 }
                 LwErrorText(error)
+                // Бизнес-аккаунт в клиентском приложении: тот же человек может быть и клиентом — предлагаем регистрацию на этот номер.
+                if (Edition.registration && !register && error?.contains("бизнес-аккаунт", ignoreCase = true) == true)
+                    LwButton(stringResource(R.string.auth_register_as_client), { register = true; password = "" }, Modifier.fillMaxWidth(),
+                        LwButtonStyle.SECONDARY, icon = Icons.Rounded.PersonAdd, enabled = !loading)
                 LwButton(
                     stringResource(if (register) R.string.client_create_account else R.string.client_sign_in),
                     { if (register) onRegister(name.trim(), "+7$phone", password) else onSignIn("+7$phone", password) },
@@ -136,6 +146,25 @@ fun AuthScreen(
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Согласие со ссылками на соглашение и политику на lanwash.ru: при подключении оплаты документы должны быть доступны прямо из регистрации. */
+@Composable
+private fun ConsentText() {
+    val terms = stringResource(R.string.auth_consent_terms)
+    val privacy = stringResource(R.string.auth_consent_privacy)
+    val template = stringResource(R.string.auth_consent, "\u0001", "\u0002")
+    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    val text = buildAnnotatedString {
+        val (before, rest) = template.split("\u0001", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val (middle, after) = rest.split("\u0002", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        append(before)
+        withLink(LinkAnnotation.Url("https://lanwash.ru/terms.html", link)) { append(terms) }
+        append(middle)
+        withLink(LinkAnnotation.Url("https://lanwash.ru/privacy.html", link)) { append(privacy) }
+        append(after)
+    }
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

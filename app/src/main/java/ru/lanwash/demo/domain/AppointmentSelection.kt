@@ -11,6 +11,11 @@ object AppointmentSelection {
             Instant.ofEpochMilli(appointment.startAt).atZone(zone).toLocalDate() ==
             Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 
+    /** Запись на сегодня или на будущий день: кассир может провести её сейчас, если клиент перепутал дату. */
+    fun isPayableNow(appointment: Appointment, now: Long, zone: ZoneId = WashTime.zone): Boolean =
+        appointment.status == AppointmentStatus.EXPECTED &&
+            !Instant.ofEpochMilli(appointment.startAt).atZone(zone).toLocalDate().isBefore(Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
+
     fun nearestToday(
         appointments: List<Appointment>,
         washId: String,

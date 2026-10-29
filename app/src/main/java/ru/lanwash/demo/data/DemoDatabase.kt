@@ -25,6 +25,9 @@ import androidx.room.RoomDatabase
 @Entity(tableName = "receipt_claims") data class ReceiptRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "subscriptions") data class SubscriptionRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "wash_networks") data class WashNetworkRow(@PrimaryKey val id: String, val payload: String)
+@Entity(tableName = "subscription_plans") data class SubscriptionPlanRow(@PrimaryKey val id: String, val payload: String)
+/** Только отзывы клиентов: отзывы-примеры demo собираются из SeedData при каждом запуске. */
+@Entity(tableName = "reviews") data class ReviewRow(@PrimaryKey val id: String, val payload: String)
 @Entity(tableName = "credentials") data class CredentialRow(@PrimaryKey val userId: String, val salt: String, val hash: String)
 
 @Dao
@@ -44,6 +47,8 @@ abstract class DemoDao {
     @Query("SELECT * FROM receipt_claims") abstract suspend fun receipts(): List<ReceiptRow>
     @Query("SELECT * FROM subscriptions") abstract suspend fun subscriptions(): List<SubscriptionRow>
     @Query("SELECT * FROM wash_networks") abstract suspend fun washNetworks(): List<WashNetworkRow>
+    @Query("SELECT * FROM subscription_plans") abstract suspend fun subscriptionPlans(): List<SubscriptionPlanRow>
+    @Query("SELECT * FROM reviews") abstract suspend fun reviews(): List<ReviewRow>
     @Query("SELECT * FROM credentials") abstract suspend fun credentials(): List<CredentialRow>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertUsers(rows: List<UserRow>)
@@ -60,6 +65,8 @@ abstract class DemoDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertReceipts(rows: List<ReceiptRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertSubscriptions(rows: List<SubscriptionRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertWashNetworks(rows: List<WashNetworkRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertSubscriptionPlans(rows: List<SubscriptionPlanRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertReviews(rows: List<ReviewRow>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertCredentials(rows: List<CredentialRow>)
 
     @Query("DELETE FROM users") abstract suspend fun clearUsers()
@@ -76,6 +83,8 @@ abstract class DemoDao {
     @Query("DELETE FROM receipt_claims") abstract suspend fun clearReceipts()
     @Query("DELETE FROM subscriptions") abstract suspend fun clearSubscriptions()
     @Query("DELETE FROM wash_networks") abstract suspend fun clearWashNetworks()
+    @Query("DELETE FROM subscription_plans") abstract suspend fun clearSubscriptionPlans()
+    @Query("DELETE FROM reviews") abstract suspend fun clearReviews()
     @Query("DELETE FROM credentials") abstract suspend fun clearCredentials()
 }
 
@@ -83,8 +92,8 @@ abstract class DemoDao {
     entities = [UserRow::class, WashRow::class, ServiceRow::class, CarRow::class,
         AppointmentRow::class, BonusLotRow::class, OperationRow::class, WashApplicationRow::class,
         RulesRow::class, ComplaintRow::class, EmployeeRow::class,
-        ReceiptRow::class, SubscriptionRow::class, WashNetworkRow::class, CredentialRow::class],
-    version = 4,
+        ReceiptRow::class, SubscriptionRow::class, WashNetworkRow::class, SubscriptionPlanRow::class, ReviewRow::class, CredentialRow::class],
+    version = 5,
     exportSchema = true,
 )
 abstract class DemoDatabase : RoomDatabase() {

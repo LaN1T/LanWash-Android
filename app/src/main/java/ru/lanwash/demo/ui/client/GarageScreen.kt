@@ -176,7 +176,8 @@ fun RegistrationPlate(plate: String, region: String, modifier: Modifier = Modifi
     val normal = normalizePlate(plate)
     val ink = Color(0xFF172238)
     val description = "${stringResource(R.string.client_plate)}: $normal. ${stringResource(R.string.client_plate_region)}: $region."
-    val signWidth = if (compact) 176.dp else 232.dp
+    // Номер — аккуратное дополнение к названию машины, а не главный элемент строки.
+    val signWidth = if (compact) 116.dp else 168.dp
     val signHeight = signWidth / PlateAspect
     val density = LocalDensity.current
     val plateFont = MaterialTheme.typography.titleLarge.fontFamily

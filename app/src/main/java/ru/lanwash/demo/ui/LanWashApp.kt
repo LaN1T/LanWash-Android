@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -284,6 +285,8 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         if (granted) vm.reconcileReminders()
     }
     var scannedAppointmentId by remember { mutableStateOf<String?>(null) }
+    // Личный QR клиента без записи на сегодня — визит без записи.
+    var walkInClientId by remember { mutableStateOf<String?>(null) }
     val csvExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.action {
             val csv = exportOperationsCsv()
@@ -301,14 +304,19 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
     val scanCode: (String) -> Unit = scan@{ code ->
         // The camera can keep reading while the cashier reviews the sheet.
         // Preserve that selected visit until the cashier confirms or dismisses it.
-        if (scannedAppointmentId != null) return@scan
+        if (scannedAppointmentId != null || walkInClientId != null) return@scan
         val parts = code.split(':')
+        val now = System.currentTimeMillis()
         when {
-            user.role == Role.EMPLOYEE && parts.size == 3 && parts[0] == "lanwash" && parts[1] in listOf("booking", "client") -> {
-                val appointment = if (parts[1] == "booking") AppointmentSelection.nearestToday(
-                    state.appointments.filter { it.id == parts[2] }, user.washId.orEmpty())
-                    else AppointmentSelection.nearestToday(state.appointments, user.washId.orEmpty(), parts[2])
+            user.role == Role.EMPLOYEE && parts.size == 3 && parts[0] == "lanwash" && parts[1] == "booking" -> {
+                // Запись этой мойки на сегодня или на будущий день: клиент мог перепутать дату и приехать раньше.
+                val appointment = state.appointments.find { it.id == parts[2] && it.washId == user.washId && AppointmentSelection.isPayableNow(it, now) }
                 if (appointment != null) scannedAppointmentId = appointment.id else vm.fail(context.getString(R.string.scanner_invalid))
+            }
+            user.role == Role.EMPLOYEE && parts.size == 3 && parts[0] == "lanwash" && parts[1] == "client" -> {
+                val appointment = AppointmentSelection.nearestToday(state.appointments, user.washId.orEmpty(), parts[2], now)
+                if (appointment != null) scannedAppointmentId = appointment.id
+                else vm.action(onSuccess = { walkInClientId = parts[2] }) { loadClient(parts[2]) }
             }
             else -> vm.fail(context.getString(R.string.scanner_invalid))
         }
@@ -333,8 +341,12 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onAddWash = { nav.navigate("owner/addWash") },
             onAddService = { washId, name, description, price, duration, extra, success -> vm.action(onSuccess = success) { addService(washId, name, description, price, duration, extra) } },
             onActivateNetwork = { name, success -> vm.action(onSuccess = success) { activateNetwork(name) } },
-            onLoyaltyUpdate = { cashback, maxSpend, days, price, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateLoyaltyRules(cashback, maxSpend, days, price) } },
-            onAddEmployee = { washId, name, position, phone, password, success -> vm.action(onSuccess = success) { addEmployee(washId, name, position, phone, password) } },
+            onLoyaltyUpdate = { cashback, maxSpend, days, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateLoyaltyRules(cashback, maxSpend, days) } },
+            onSavePlan = { id, title, visits, price, days, cap, active, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) {
+                saveSubscriptionPlan(id, title, visits, price, days, cap, active) } },
+            onAddEmployee = { washId, name, position, phone, success ->
+                var created: Employee? = null
+                vm.action(onSuccess = { created?.let(success) }) { created = addEmployee(washId, name, position, phone) } },
             onEmployeeActive = { id, active -> vm.action { setEmployeeActive(id, active) } },
             onUpdateWashProfile = { washId, description, hours, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, hours, coverPath, logoPath) } },
             onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
@@ -352,14 +364,19 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         },
         bottomBar = { if (tabs.any { it.route == route }) FloatingNav(tabs, route, badges) { nav.tab(it) } },
     ) { padding ->
-        Box(Modifier.padding(padding).consumeWindowInsets(padding)) {
+        val pulling by vm.pulling.collectAsStateWithLifecycle()
+        // Потянуть вниз — обновить данные с сервера (на любом экране со списком).
+        @OptIn(ExperimentalMaterial3Api::class)
+        PullToRefreshBox(pulling, vm::pullRefresh, Modifier.padding(padding).consumeWindowInsets(padding)) {
             NavHost(nav, startDestination = start) {
                 composable("map") { MapScreen(state, favoriteWashIds, { nav.navigate("wash/$it") }, { id -> vm.resetBooking(); nav.navigate("booking/$id") },
                     { id -> vm.action { toggleFavorite(id) } }, onQr = { nav.navigate("qr/personal") }, onVisits = { nav.tab("visits") }) }
                 composable("wash/{washId}") { e ->
                     val id = e.arguments?.getString("washId").orEmpty()
                     WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") },
-                        favorite = id in favoriteWashIds, onToggleFavorite = { vm.action { toggleFavorite(id) } }, loadReviews = vm::reviews)
+                        favorite = id in favoriteWashIds, onToggleFavorite = { vm.action { toggleFavorite(id) } }, loadReviews = vm::reviews,
+                        onSubmitReview = { rating, text, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.review_thanks)) }) {
+                            submitReview(id, rating, text) } }, loading = loading, error = error)
                 }
                 composable("booking/{washId}") { e ->
                     BookingScreen(snapshot = state, washId = e.arguments?.getString("washId").orEmpty(), createdBookingId = bookingId,
@@ -378,6 +395,8 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                         onRepeat = { washId -> vm.resetBooking(); nav.navigate("booking/$washId") },
                         onWallet = { nav.tab("wallet") },
                         onUseSubscription = { id, subscription, success -> vm.action(onSuccess = success) { useSubscription(id, subscription) } },
+                        onSubmitReview = { washId, rating, text, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.review_thanks)) }) {
+                            submitReview(washId, rating, text) } },
                         loading = loading, error = error)
                 }
                 composable("wallet") {
@@ -421,7 +440,8 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 }
                 composable("employee") { EmployeeScreen(state, EmployeeSection.BOOKINGS, onSection = { nav.tab("receipts") }, onScan = { nav.navigate("scanner") },
                     onComplete = { id, quote, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_payment_done)) }) { completeAppointment(id, expectedQuote = quote); VisitReminder.cancel(context, id) } },
-                    onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } }, loading = loading, error = error) }
+                    onDecideReceipt = { id, approve, success -> vm.action(onSuccess = success) { decideReceipt(id, approve) } },
+                    onArrival = { id, arrived, success -> vm.action(onSuccess = success) { setArrived(id, arrived) } }, loading = loading, error = error) }
                 composable("receipts") { EmployeeScreen(state, EmployeeSection.RECEIPTS, onSection = { nav.tab("employee") }, onScan = { nav.navigate("scanner") },
                     onComplete = { id, quote, success -> vm.action(onSuccess = success) { completeAppointment(id, expectedQuote = quote) } },
                     onDecideReceipt = { id, approve, success -> vm.action(onSuccess = { success(); notify(context.getString(if (approve) R.string.business_receipt_approved else R.string.business_receipt_rejected)) }) { decideReceipt(id, approve) } },
@@ -432,6 +452,10 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                         { id, published -> vm.action { setWashPublished(id, published) } }, { vm.action { resolveComplaint(it) } },
                         onDecideWashApplication = { id, approve, reason, latitude, longitude, success ->
                             vm.action(onSuccess = success) { decideWashApplication(id, approve, reason, latitude, longitude) } },
+                        onEditApplication = { id, contact, name, address, posts, description, success ->
+                            vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateWashApplication(id, contact, name, address, posts, description) } },
+                        onEditWash = { id, name, address, lat, lng, posts, hours, description, success ->
+                            vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { adminUpdateWash(id, name, address, lat, lng, posts, hours, description) } },
                         loading = loading, error = error) }
                 }
             }
@@ -439,8 +463,16 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent)
         }
     }
+    walkInClientId?.let { clientId ->
+        WalkInSheet(state, clientId, loading, error, onDismiss = { walkInClientId = null }) { services, spend, channel, subscriptionId ->
+            vm.action(onSuccess = { walkInClientId = null; nav.tab("employee"); notify(context.getString(R.string.walkin_done)) }) {
+                completeWalkIn(clientId, services, spend, channel, subscriptionId)
+            }
+        }
+    }
     val scanned = state.appointments.find { it.id == scannedAppointmentId }
-    if (scanned != null) PaymentConfirmation(state, scanned, { scannedAppointmentId = null }, loading, error) { quote ->
+    if (scanned != null) PaymentConfirmation(state, scanned, { scannedAppointmentId = null }, loading, error,
+        onArrival = { arrived -> vm.action { setArrived(scanned.id, arrived) } }) { quote ->
         vm.action(onSuccess = { scannedAppointmentId = null; nav.tab("employee"); notify(context.getString(R.string.ui_payment_done)) }) {
             completeAppointment(scanned.id, expectedQuote = quote)
             VisitReminder.cancel(context, scanned.id)

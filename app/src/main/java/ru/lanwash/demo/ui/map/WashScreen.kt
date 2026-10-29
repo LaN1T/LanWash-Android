@@ -39,6 +39,9 @@ fun WashScreen(
     favorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     loadReviews: suspend (String) -> List<Review> = { emptyList() },
+    onSubmitReview: ((Int, String, () -> Unit) -> Unit)? = null,
+    loading: Boolean = false,
+    error: String? = null,
 ) {
     val wash = snapshot.washes.find { it.id == washId } ?: return
     val now = rememberAppNow()
@@ -49,6 +52,7 @@ fun WashScreen(
     val free = snapshot.freePosts(wash, now)
     val context = LocalContext.current
     var shareMenu by remember { mutableStateOf(false) }
+    var reviewing by remember { mutableStateOf<Review?>(null) }
     fun open(uri: String, fallback: String) {
         val result = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
         if (result.isFailure) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) }
@@ -129,7 +133,14 @@ fun WashScreen(
                     }
                 }
                 val (reviewsState, retryReviews) = rememberReviews(wash.id, loadReviews)
-                ReviewsSection(wash, reviewsState, retryReviews)
+                // Отзыв — только после визита: оплаченная запись или принятый чек в этой мойке.
+                val canReview = onSubmitReview != null && user?.role == Role.CLIENT && snapshot.visited(user.id, wash.id)
+                ReviewsSection(wash, reviewsState, retryReviews, userId = user?.id, onWrite = if (canReview) { mine -> reviewing = mine ?: NEW_REVIEW } else null)
+                reviewing?.let { previous ->
+                    ReviewSheet(wash.name, previous.takeIf { it !== NEW_REVIEW }, loading, error, onDismiss = { reviewing = null }) { rating, text ->
+                        onSubmitReview?.invoke(rating, text) { reviewing = null; retryReviews() }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -174,3 +185,6 @@ private fun hoursState(hours: String, now: Long): Triple<String, Int, Boolean> {
     val isOpen = if (close > open) minute in open until close else minute >= open || minute < close
     return if (isOpen) Triple("до $ch:$cm", R.string.ui_hours_open, true) else Triple("с $oh:$om", R.string.ui_hours_closed, false)
 }
+
+/** Маркер «новый отзыв» для листа отзыва. */
+private val NEW_REVIEW = Review("", "", "", 0, 0, "")

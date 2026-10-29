@@ -188,7 +188,7 @@ fun BookingScreen(
                         LwListRow(wash.name, subtitle = wash.address, icon = Icons.Rounded.Place)
                         if (selectedCar != null) {
                             LwDivider()
-                            LwListRow(selectedCar.title, icon = Icons.Rounded.DirectionsCar, onClick = { step = 0 },
+                            LwListRow(selectedCar.title, icon = Icons.Rounded.DirectionsCar, onClick = { step = 0 }, titleMaxLines = 2,
                                 trailing = { RegistrationPlate(selectedCar.plate, selectedCar.region, compact = true) })
                         }
                     }
@@ -320,7 +320,7 @@ private fun BookingSuccess(snapshot: AppSnapshot, appointment: Appointment, onVi
             LwCard(Modifier.fillMaxWidth(), spacing = 0.dp, contentPadding = PaddingValues(0.dp)) {
                 LwListRow(wash?.name.orEmpty(), subtitle = wash?.address, icon = Icons.Rounded.Place)
                 LwDivider()
-                LwListRow(appointment.carTitle.ifBlank { car?.title.orEmpty() }, icon = Icons.Rounded.DirectionsCar,
+                LwListRow(appointment.carTitle.ifBlank { car?.title.orEmpty() }, icon = Icons.Rounded.DirectionsCar, titleMaxLines = 2,
                     trailing = { RegistrationPlate(appointment.carPlate.ifBlank { car?.plate.orEmpty() }, appointment.carRegion.ifBlank { car?.region.orEmpty() }, compact = true) })
                 LwDivider()
                 LwListRow(appointment.serviceQuotes.joinToString(" + ") { it.name }.ifBlank { stringResource(R.string.client_service_section) },

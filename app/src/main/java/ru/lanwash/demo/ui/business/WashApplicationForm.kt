@@ -153,22 +153,6 @@ fun WashApplicationForm(
                     }
                     1 -> {
                         Text(stringResource(R.string.ui_services_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(Triple(R.string.ui_preset_basic, 800, 40), Triple(R.string.ui_preset_complex, 1500, 70)).forEach { (label, price, minutes) ->
-                                val text = stringResource(label)
-                                LwChip("+ $text", false, {
-                                    if (services.size == 1 && services[0].name.isBlank()) services.clear()
-                                    services += ServiceInput(text, price.toString(), minutes.toString())
-                                }, enabled = !loading)
-                            }
-                            listOf(Triple(R.string.ui_preset_tires, 300, 10), Triple(R.string.ui_preset_vacuum, 200, 15)).forEach { (label, price, minutes) ->
-                                val text = stringResource(label)
-                                LwChip("+ $text", false, {
-                                    if (services.size == 1 && services[0].name.isBlank()) services.clear()
-                                    services += ServiceInput(text, price.toString(), minutes.toString(), extra = true)
-                                }, enabled = !loading)
-                            }
-                        }
                         services.forEachIndexed { index, service -> ServiceEditor(index, service, services.size > 1, loading) { services.removeAt(index) } }
                         LwButton(stringResource(R.string.business_apply_service_add), { services += ServiceInput() }, Modifier.fillMaxWidth(), LwButtonStyle.OUTLINE,
                             icon = Icons.Rounded.Add, enabled = !loading, height = 50.dp)
@@ -299,6 +283,11 @@ private fun ServiceEditor(index: Int, service: ServiceInput, removable: Boolean,
                 LwChip(durationText(minutes), service.duration == minutes.toString(), { service.duration = minutes.toString() }, enabled = !loading)
             }
         }
+        // Своя длительность, если ни одна кнопка не подходит: от 5 до 480 минут.
+        val durationBad = service.duration.isNotEmpty() && service.duration.toIntOrNull()?.let { it in 5..480 } != true
+        LwTextField(service.duration, { service.duration = it.filter(Char::isDigit).take(3) }, stringResource(R.string.ui_custom_minutes), enabled = !loading,
+            suffix = "мин", isError = durationBad, supporting = if (durationBad) stringResource(R.string.ui_duration_range) else null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         LwTextField(service.description, { service.description = it.take(120) }, stringResource(R.string.business_apply_service_description), enabled = !loading,
             singleLine = false, minLines = 2, supporting = stringResource(R.string.ui_optional_counter, service.description.length, 120))
     }

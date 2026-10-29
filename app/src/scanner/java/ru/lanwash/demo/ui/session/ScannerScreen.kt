@@ -60,7 +60,8 @@ fun ScannerScreen(snapshot: AppSnapshot, onBack: () -> Unit, onCode: (String) ->
     LaunchedEffect(Unit) { if (!permitted) permission.launch(Manifest.permission.CAMERA) }
     var code by remember { mutableStateOf("") }
     val user = snapshot.currentUser
-    val demo = AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty())
+    // Подставить QR ближайшей записи можно только в LanWash Demo — в рабочих приложениях клиента сканируют по-настоящему.
+    val demo = if (ru.lanwash.demo.BuildConfig.DEMO) AppointmentSelection.nearestToday(snapshot.appointments, user?.washId.orEmpty()) else null
     Box(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
         if (permitted) CameraScanner(Modifier.fillMaxSize(), onCode)
         Column(Modifier.fillMaxSize()) {

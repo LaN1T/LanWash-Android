@@ -29,6 +29,8 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
             receiptClaims = dao.receipts().map { json.decodeFromString<ReceiptClaim>(it.payload) },
             subscriptions = dao.subscriptions().map { json.decodeFromString<Subscription>(it.payload) },
             networks = dao.washNetworks().map { json.decodeFromString<WashNetwork>(it.payload) },
+            subscriptionPlans = dao.subscriptionPlans().map { json.decodeFromString<SubscriptionPlan>(it.payload) },
+            reviews = dao.reviews().map { json.decodeFromString<Review>(it.payload) },
             ready = true,
         ), dao.credentials())
     }
@@ -50,6 +52,8 @@ open class DemoStorage @Inject constructor(private val database: DemoDatabase) {
         dao.clearReceipts(); dao.insertReceipts(snapshot.receiptClaims.map { ReceiptRow(it.id, json.encodeToString(it)) })
         dao.clearSubscriptions(); dao.insertSubscriptions(snapshot.subscriptions.map { SubscriptionRow(it.id, json.encodeToString(it)) })
         dao.clearWashNetworks(); dao.insertWashNetworks(snapshot.networks.map { WashNetworkRow(it.id, json.encodeToString(it)) })
+        dao.clearSubscriptionPlans(); dao.insertSubscriptionPlans(snapshot.subscriptionPlans.map { SubscriptionPlanRow(it.id, json.encodeToString(it)) })
+        dao.clearReviews(); dao.insertReviews(snapshot.reviews.filter { it.userId != null }.map { ReviewRow(it.id, json.encodeToString(it)) })
         dao.clearCredentials(); dao.insertCredentials(state.credentials)
     }
 }

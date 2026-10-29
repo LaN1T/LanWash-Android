@@ -54,19 +54,23 @@ fun AdminScreen(
     onPublish: (String, Boolean) -> Unit,
     onResolve: (String) -> Unit,
     onDecideWashApplication: (String, Boolean, String, Double?, Double?, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
+    onEditApplication: (String, String, String, String, Int, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
+    onEditWash: (String, String, String, Double, Double, Int, String, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
 ) {
     when (section) {
-        AdminSection.APPLICATIONS -> AdminApplications(snapshot, loading, error, onDecideWashApplication)
-        AdminSection.WASHES -> AdminWashes(snapshot, loading, onPublish)
+        AdminSection.APPLICATIONS -> AdminApplications(snapshot, loading, error, onDecideWashApplication, onEditApplication)
+        AdminSection.WASHES -> AdminWashes(snapshot, loading, error, onPublish, onEditWash)
         AdminSection.COMPLAINTS -> AdminComplaints(snapshot, loading, onResolve)
     }
 }
 
 @Composable
-private fun AdminApplications(snapshot: AppSnapshot, loading: Boolean, error: String?, onDecideWash: (String, Boolean, String, Double?, Double?, () -> Unit) -> Unit) {
+private fun AdminApplications(snapshot: AppSnapshot, loading: Boolean, error: String?, onDecideWash: (String, Boolean, String, Double?, Double?, () -> Unit) -> Unit,
+    onEdit: (String, String, String, String, Int, String, () -> Unit) -> Unit) {
     var approvingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var rejectingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
     val pending = snapshot.washApplications.filter { it.status == ApplicationStatus.PENDING }.sortedByDescending { it.createdAt }
@@ -82,7 +86,14 @@ private fun AdminApplications(snapshot: AppSnapshot, loading: Boolean, error: St
                 LwEmptyState(Icons.Rounded.Inventory2, stringResource(if (showDone) R.string.ui_no_decided else R.string.business_no_wash_applications),
                     body = if (showDone) null else stringResource(R.string.ui_applications_empty_body))
             }
-            items(list, key = { it.id }) { application -> ApplicationCard(application, loading, { approvingId = application.id }, { rejectingId = application.id }) }
+            items(list, key = { it.id }) { application ->
+                ApplicationCard(application, loading, { approvingId = application.id }, { rejectingId = application.id }, { editingId = application.id })
+            }
+        }
+    }
+    snapshot.washApplications.find { it.id == editingId }?.let { application ->
+        EditApplicationSheet(application, loading, error, onDismiss = { editingId = null }) { contact, name, address, posts, description ->
+            onEdit(application.id, contact, name, address, posts, description) { editingId = null }
         }
     }
     snapshot.washApplications.find { it.id == rejectingId }?.let { application ->
@@ -98,7 +109,7 @@ private fun AdminApplications(snapshot: AppSnapshot, loading: Boolean, error: St
 }
 
 @Composable
-private fun ApplicationCard(application: WashApplication, loading: Boolean, onApprove: () -> Unit, onReject: () -> Unit) {
+private fun ApplicationCard(application: WashApplication, loading: Boolean, onApprove: () -> Unit, onReject: () -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
     LwCard(spacing = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -131,6 +142,9 @@ private fun ApplicationCard(application: WashApplication, loading: Boolean, onAp
         if (application.photoPaths.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             application.photoPaths.forEach { path -> AdminPhoto(path, Modifier.size(96.dp).clip(RoundedCornerShape(16.dp))) }
         } else if (application.status == ApplicationStatus.PENDING) LwNote(stringResource(R.string.ui_application_no_photos), tone = Tone.WARNING, icon = Icons.Rounded.HideImage)
+        // Модератор правит адрес и данные заявки, если заявитель ошибся, — до решения.
+        if (application.status == ApplicationStatus.PENDING) LwButton(stringResource(R.string.admin_edit_application), onEdit, Modifier.fillMaxWidth(),
+            LwButtonStyle.SECONDARY, icon = Icons.Rounded.Edit, enabled = !loading, height = 46.dp)
         when (application.status) {
             ApplicationStatus.PENDING -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LwButton(stringResource(R.string.business_reject), onReject, style = LwButtonStyle.DANGER, enabled = !loading, height = 50.dp)
@@ -173,9 +187,15 @@ private fun RejectSheet(application: WashApplication, loading: Boolean, error: S
 }
 
 @Composable
-private fun ApproveDialog(application: WashApplication, snapshot: AppSnapshot, loading: Boolean, error: String?, onDismiss: () -> Unit, onApprove: (Double, Double) -> Unit) {
-    var point by remember { mutableStateOf<Pair<Double, Double>?>(null) }
-    val viewport = rememberSaveable(saver = MapViewport.Saver) { MapViewport() }
+private fun ApproveDialog(application: WashApplication, snapshot: AppSnapshot, loading: Boolean, error: String?, onDismiss: () -> Unit, onApprove: (Double, Double) -> Unit) =
+    PointPickerDialog(application.address, snapshot, null, stringResource(R.string.ui_approve_and_publish), loading, error, onDismiss, onApprove)
+
+/** Полноэкранная карта: модератор ставит или переносит точку мойки. */
+@Composable
+private fun PointPickerDialog(address: String, snapshot: AppSnapshot, initial: Pair<Double, Double>?, confirm: String, loading: Boolean, error: String?,
+    onDismiss: () -> Unit, onPick: (Double, Double) -> Unit) {
+    var point by remember { mutableStateOf(initial) }
+    val viewport = rememberSaveable(saver = MapViewport.Saver) { initial?.let { MapViewport(it.first, it.second, 16.0) } ?: MapViewport() }
     val controller = remember { WashMapController() }
     val neighbours = snapshot.washes.filter { it.published }.map { WashMarker(it.id, it.latitude, it.longitude, selected = false, logoPath = it.logoPath) }
     val markers = neighbours + point?.let { listOf(WashMarker("selected", it.first, it.second, selected = true)) }.orEmpty()
@@ -189,7 +209,7 @@ private fun ApproveDialog(application: WashApplication, snapshot: AppSnapshot, l
         }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().padding(bars)) {
-                LwHeader(stringResource(R.string.ui_pick_point_title), subtitle = application.address, onBack = { if (!loading) onDismiss() })
+                LwHeader(stringResource(R.string.ui_pick_point_title), subtitle = address, onBack = { if (!loading) onDismiss() })
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(28.dp))) {
                     if (BuildConfig.MAPKIT_API_KEY.isBlank()) LwEmptyState(Icons.Rounded.Map, stringResource(R.string.map_unavailable_title), body = stringResource(R.string.ui_pick_point_unavailable))
                     else WashMap(markers = markers, viewport = viewport, controller = controller, nightMode = isAppInDarkTheme(snapshot.themeMode),
@@ -204,7 +224,7 @@ private fun ApproveDialog(application: WashApplication, snapshot: AppSnapshot, l
                     Text(point?.let { stringResource(R.string.business_pick_point_value, it.first, it.second) } ?: stringResource(R.string.business_pick_point_empty),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LwErrorText(error)
-                    LwButton(stringResource(R.string.ui_approve_and_publish), { point?.let { onApprove(it.first, it.second) } }, Modifier.fillMaxWidth(),
+                    LwButton(confirm, { point?.let { onPick(it.first, it.second) } }, Modifier.fillMaxWidth(),
                         enabled = point != null, loading = loading, icon = Icons.Rounded.Check)
                 }
             }
@@ -234,9 +254,11 @@ private fun AdminPhoto(path: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AdminWashes(snapshot: AppSnapshot, loading: Boolean, onPublish: (String, Boolean) -> Unit) {
+private fun AdminWashes(snapshot: AppSnapshot, loading: Boolean, error: String?, onPublish: (String, Boolean) -> Unit,
+    onEdit: (String, String, String, Double, Double, Int, String, String, () -> Unit) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var unpublishId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     val washes = snapshot.washes.filter { query.isBlank() || (it.name + " " + it.address).contains(query.trim(), true) }
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.business_platform_washes), subtitle = stringResource(R.string.business_publication_note))
@@ -262,8 +284,15 @@ private fun AdminWashes(snapshot: AppSnapshot, loading: Boolean, onPublish: (Str
                         LwSwitchRow(stringResource(R.string.ui_visible_on_map), wash.published,
                             { visible -> if (visible) onPublish(wash.id, true) else unpublishId = wash.id }, enabled = !loading)
                     }
+                    LwButton(stringResource(R.string.admin_edit_wash), { editingId = wash.id }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY,
+                        icon = Icons.Rounded.Edit, enabled = !loading, height = 46.dp)
                 }
             }
+        }
+    }
+    snapshot.washes.find { it.id == editingId }?.let { wash ->
+        AdminWashSheet(wash, snapshot, loading, error, onDismiss = { editingId = null }) { name, address, lat, lng, posts, hours, description ->
+            onEdit(wash.id, name, address, lat, lng, posts, hours, description) { editingId = null }
         }
     }
     snapshot.washes.find { it.id == unpublishId }?.let { wash ->
@@ -309,5 +338,61 @@ private fun AdminComplaints(snapshot: AppSnapshot, loading: Boolean, onResolve: 
         LwConfirmSheet(stringResource(R.string.ui_resolve_title), stringResource(R.string.ui_resolve_body, complaint.title),
             confirm = stringResource(R.string.business_resolve_complaint), onConfirm = { onResolve(complaint.id); resolveId = null }, onDismiss = { resolveId = null },
             loading = loading, icon = Icons.Rounded.Check)
+    }
+}
+
+@Composable
+private fun EditApplicationSheet(application: WashApplication, loading: Boolean, error: String?, onDismiss: () -> Unit,
+    onSave: (String, String, String, Int, String) -> Unit) {
+    var contact by rememberSaveable { mutableStateOf(application.contactName) }
+    var name by rememberSaveable { mutableStateOf(application.washName) }
+    var address by rememberSaveable { mutableStateOf(application.address) }
+    var posts by rememberSaveable { mutableStateOf(application.posts.toString()) }
+    var description by rememberSaveable { mutableStateOf(application.description) }
+    val valid = contact.trim().length in 2..60 && name.trim().length in 2..80 && address.trim().length in 5..160 && posts.toIntOrNull() in 1..20
+    LwSheet(onDismiss, locked = loading) {
+        LwSheetTitle(stringResource(R.string.admin_edit_application), application.washName, Icons.Rounded.Edit)
+        LwTextField(contact, { contact = it.take(60) }, stringResource(R.string.admin_contact), enabled = !loading, leadingIcon = Icons.Rounded.Person)
+        LwTextField(name, { name = it.take(80) }, stringResource(R.string.business_wash_name), enabled = !loading, leadingIcon = Icons.Rounded.Storefront)
+        LwTextField(address, { address = it.take(160) }, stringResource(R.string.business_wash_address), enabled = !loading, leadingIcon = Icons.Rounded.Place,
+            singleLine = false)
+        NumberField(posts, { posts = it.take(2) }, stringResource(R.string.business_wash_post_count), enabled = !loading)
+        LwTextField(description, { description = it.take(500) }, stringResource(R.string.business_apply_description), enabled = !loading, singleLine = false, minLines = 2)
+        LwErrorText(error)
+        LwButton(stringResource(R.string.admin_edit_save), { onSave(contact.trim(), name.trim(), address.trim(), posts.toInt(), description.trim()) },
+            Modifier.fillMaxWidth(), enabled = valid, loading = loading)
+    }
+}
+
+@Composable
+private fun AdminWashSheet(wash: Wash, snapshot: AppSnapshot, loading: Boolean, error: String?, onDismiss: () -> Unit,
+    onSave: (String, String, Double, Double, Int, String, String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(wash.name) }
+    var address by rememberSaveable { mutableStateOf(wash.address) }
+    var posts by rememberSaveable { mutableStateOf(wash.posts.toString()) }
+    var hours by rememberSaveable { mutableStateOf(wash.hours) }
+    var description by rememberSaveable { mutableStateOf(wash.description) }
+    var latitude by rememberSaveable { mutableDoubleStateOf(wash.latitude) }
+    var longitude by rememberSaveable { mutableDoubleStateOf(wash.longitude) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val valid = name.trim().length in 2..80 && address.trim().length in 5..160 && posts.toIntOrNull() in 1..20 && isValidWashHours(hours.trim())
+    if (picking) PointPickerDialog(address, snapshot, latitude to longitude, stringResource(R.string.admin_edit_save), false, null,
+        onDismiss = { picking = false }) { lat, lng -> latitude = lat; longitude = lng; picking = false }
+    else LwSheet(onDismiss, locked = loading) {
+        LwSheetTitle(stringResource(R.string.admin_edit_wash), wash.name, Icons.Rounded.Edit)
+        LwTextField(name, { name = it.take(80) }, stringResource(R.string.business_wash_name), enabled = !loading, leadingIcon = Icons.Rounded.Storefront)
+        LwTextField(address, { address = it.take(160) }, stringResource(R.string.business_wash_address), enabled = !loading, leadingIcon = Icons.Rounded.Place,
+            singleLine = false)
+        LwButton(stringResource(R.string.business_pick_point_value, latitude, longitude), { picking = true }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY,
+            icon = Icons.Rounded.Map, enabled = !loading, height = 46.dp)
+        Text(stringResource(R.string.admin_point_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f)) { NumberField(posts, { posts = it.take(2) }, stringResource(R.string.business_wash_post_count), enabled = !loading) }
+            Box(Modifier.weight(1f)) { LwTextField(hours, { hours = it.take(30) }, stringResource(R.string.business_hours_title), enabled = !loading) }
+        }
+        LwTextField(description, { description = it.take(500) }, stringResource(R.string.business_apply_description), enabled = !loading, singleLine = false, minLines = 2)
+        LwErrorText(error)
+        LwButton(stringResource(R.string.admin_edit_save), { onSave(name.trim(), address.trim(), latitude, longitude, posts.toInt(), hours.trim(), description.trim()) },
+            Modifier.fillMaxWidth(), enabled = valid, loading = loading)
     }
 }

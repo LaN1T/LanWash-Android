@@ -25,8 +25,6 @@
     <string name="business_spend_hint">От 0 до 100% стоимости посещения</string>
     <string name="business_bonus_days">Срок действия, дней</string>
     <string name="business_expiry_hint">От 1 до 365 дней с момента начисления</string>
-    <string name="business_subscription_price">Цена абонемента (10 моек)</string>
-    <string name="business_subscription_price_hint">0 ₽ — абонемент не продаётся. Иначе от 100 до 100 000 ₽.</string>
     <string name="business_loyalty_rule_note">Кешбэк начисляется только на деньги. Новые правила применяются к следующим начислениям; уже выданные бонусы сохраняют свой срок действия.</string>
     <string name="business_save_rules">Сохранить правила</string>
     <string name="business_add_employee">Добавить сотрудника</string>
@@ -38,8 +36,6 @@
     <string name="business_employee_wash">Мойка</string>
     <string name="business_employee_name">Имя сотрудника</string>
     <string name="business_employee_position">Должность</string>
-    <string name="business_temporary_password">Временный пароль</string>
-    <string name="business_temporary_password_hint">Минимум 8 символов: строчные и прописные буквы, цифры. Сотрудник сможет изменить пароль в профиле.</string>
     <string name="business_create_account">Создать аккаунт</string>
     <string name="business_client_search">Имя или телефон</string>
     <string name="business_clients_count">Клиентов в сети: %1$d</string>

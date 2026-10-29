@@ -5,11 +5,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -17,6 +19,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
+import ru.lanwash.demo.ui.client.displayPhone
 import ru.lanwash.demo.ui.components.*
 import java.time.Instant
 import java.time.LocalDate
@@ -93,3 +96,21 @@ internal fun localDate(timestamp: Long): LocalDate = Instant.ofEpochMilli(timest
 internal fun timeText(timestamp: Long): String = Instant.ofEpochMilli(timestamp).atZone(WashTime.zone).format(DateTimeFormatter.ofPattern("HH:mm", russian))
 internal fun dateText(timestamp: Long): String = Instant.ofEpochMilli(timestamp).atZone(WashTime.zone).format(DateTimeFormatter.ofPattern("d MMMM yyyy", russian))
 internal fun dateTimeText(timestamp: Long): String = Instant.ofEpochMilli(timestamp).atZone(WashTime.zone).format(DateTimeFormatter.ofPattern("d MMM, HH:mm", russian))
+
+/** Логин и выданный пароль с кнопкой копирования: владельцу при одобрении заявки и сотруднику при создании аккаунта. */
+@Composable
+internal fun CredentialCard(title: String, phone: String, password: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LwCard(color = MaterialTheme.colorScheme.surfaceContainer, spacing = 4.dp) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(displayPhone(phone), style = MaterialTheme.typography.titleSmall)
+                Text(password, style = MaterialTheme.typography.titleMedium)
+            }
+            IconButton({ copySensitive(context, "LanWash", password) }) {
+                Icon(Icons.Rounded.ContentCopy, stringResource(R.string.ui_copy), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}

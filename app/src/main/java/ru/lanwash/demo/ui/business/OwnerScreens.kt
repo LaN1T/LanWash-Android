@@ -56,8 +56,9 @@ fun OwnerScreen(
     snapshot: AppSnapshot,
     section: OwnerSection = OwnerSection.OVERVIEW,
     onSection: (OwnerSection) -> Unit,
-    onLoyaltyUpdate: (Int, Int, Int, Int, () -> Unit) -> Unit,
-    onAddEmployee: (String, String, String, String, String, () -> Unit) -> Unit,
+    onLoyaltyUpdate: (Int, Int, Int, () -> Unit) -> Unit,
+    onAddEmployee: (String, String, String, String, (Employee) -> Unit) -> Unit,
+    onSavePlan: (String?, String, Int, Int, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
     onBack: () -> Unit = {},
@@ -76,7 +77,8 @@ fun OwnerScreen(
         OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
         OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection,
             onAddService, onActivateNetwork, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
-        OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), loading, onBack) { cashback, spend, days, price -> onLoyaltyUpdate(cashback, spend, days, price) {} }
+        OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), snapshot.subscriptionPlans.filter { it.ownerId == ownerId }, loading, error, onBack,
+            onSavePlan) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
         OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onBack, onAddEmployee, onEmployeeActive)
         OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection)
         OwnerSection.JOURNAL -> OwnerJournal(snapshot, ownerId, onBack, onExport)
@@ -131,21 +133,17 @@ private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<W
                 washes.forEachIndexed { index, wash ->
                     if (index > 0) LwDivider(16.dp)
                     val free = snapshot.freePosts(wash, now)
+                    val inBoxes = snapshot.carsInBoxes(wash.id).map { it.post }.toSet()
+                    val booked = snapshot.appointments.filter { it.washId == wash.id && it.status == AppointmentStatus.EXPECTED && it.arrivedAt == null &&
+                        now >= it.startAt && now < it.startAt + it.durationMinutes * 60_000L }.map { it.post }.toSet()
                     val todayLeft = snapshot.appointments.count { it.washId == wash.id && it.isReservationActive(now) && localDate(it.startAt) == LocalDate.now(WashTime.zone) }
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(wash.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             PublicationBadge(wash.published)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            repeat(wash.posts) { post ->
-                                val busy = post >= free
-                                Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(if (busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                                    .border(1.5.dp, if (busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)))
-                            }
-                        }
-                        Text(stringResource(R.string.ui_wash_now, free, wash.posts, todayLeft), style = MaterialTheme.typography.bodySmall,
+                        PostStrip(wash.posts, inBoxes, booked, legend = index == washes.lastIndex)
+                        Text(stringResource(R.string.overview_wash_now, free, wash.posts, inBoxes.size, todayLeft), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -180,10 +178,11 @@ private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<W
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LwMetric(money(data.monthRevenue), stringResource(R.string.ui_revenue_30d), Modifier.weight(1f))
-                LwMetric(data.clients.toString(), stringResource(R.string.business_clients), Modifier.weight(1f))
-                LwMetric(data.pending.toString(), stringResource(R.string.business_expected_bookings), Modifier.weight(1f))
+            // Одинаковая высота плашек; крупная выручка уменьшается, а не обрезается.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LwMetric(compactMoney(data.monthRevenue), stringResource(R.string.ui_revenue_30d), Modifier.weight(1f).fillMaxHeight())
+                LwMetric(data.clients.toString(), stringResource(R.string.business_clients), Modifier.weight(1f).fillMaxHeight())
+                LwMetric(data.pending.toString(), stringResource(R.string.business_expected_bookings), Modifier.weight(1f).fillMaxHeight())
             }
         }
         item { LwSectionTitle(stringResource(R.string.business_management)) }
@@ -209,29 +208,80 @@ private data class OverviewData(
 private fun ManageRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
     LwListRow(title, subtitle = subtitle, icon = icon, onClick = onClick)
 
+/** Посты мойки: машина в боксе, занят по записи, свободен — с подписью под полосой. */
+@Composable
+private fun PostStrip(posts: Int, inBoxes: Set<Int>, booked: Set<Int>, legend: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (1..posts).forEach { post ->
+                val inBox = post in inBoxes
+                val reserved = !inBox && post in booked
+                Box(Modifier.size(width = 34.dp, height = 28.dp).clip(RoundedCornerShape(9.dp))
+                    .background(when { inBox -> cs.primary; reserved -> cs.primaryContainer; else -> cs.surface })
+                    .border(1.5.dp, if (inBox || reserved) cs.primary else cs.outlineVariant, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                    if (inBox) Icon(Icons.Rounded.DirectionsCar, null, Modifier.size(16.dp), tint = cs.onPrimary)
+                    else Text(post.toString(), style = MaterialTheme.typography.labelSmall, color = if (reserved) cs.primary else cs.onSurfaceVariant)
+                }
+            }
+        }
+        // Легенда одна на весь блок «Сейчас» — под последней мойкой.
+        if (legend) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PostLegend(cs.primary, cs.primary, stringResource(R.string.overview_post_in_box))
+            PostLegend(cs.primaryContainer, cs.primary, stringResource(R.string.overview_post_booked))
+            PostLegend(cs.surface, cs.outlineVariant, stringResource(R.string.overview_post_free))
+        }
+    }
+}
+
+@Composable
+private fun PostLegend(fill: Color, stroke: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(fill).border(1.dp, stroke, RoundedCornerShape(3.dp)))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Визиты за 7 дней: столбики с подписью значения, сегодня — ярким цветом, пустая неделя — с подсказкой. */
 @Composable
 private fun WeekChart(counts: List<Int>, labels: List<String>) {
     val max = (counts.maxOrNull() ?: 0).coerceAtLeast(1)
     val description = stringResource(R.string.business_chart_accessibility, counts.sum(), counts.maxOrNull() ?: 0)
+    val cs = MaterialTheme.colorScheme
     Column(Modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            counts.forEachIndexed { index, count ->
-                val last = index == counts.lastIndex
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (count > 0) count.toString() else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                        Box(Modifier.fillMaxWidth().fillMaxHeight(if (count == 0) 0.04f else (count.toFloat() / max).coerceAtLeast(0.08f))
-                            .clip(RoundedCornerShape(10.dp)).background(if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer))
+        Box(Modifier.fillMaxWidth().height(150.dp)) {
+            // Направляющие: верх, середина и основание шкалы.
+            Column(Modifier.fillMaxSize().padding(top = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                repeat(3) { index ->
+                    HorizontalDivider(color = if (index == 2) cs.outlineVariant else cs.outlineVariant.copy(alpha = .45f))
+                }
+            }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                counts.forEachIndexed { index, count ->
+                    val today = index == counts.lastIndex
+                    val share by androidx.compose.animation.core.animateFloatAsState(if (count == 0) 0f else (count.toFloat() / max).coerceAtLeast(0.1f),
+                        label = "bar")
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (count > 0) count.toString() else "", Modifier.height(18.dp), style = MaterialTheme.typography.labelMedium,
+                            color = if (today) cs.primary else cs.onSurfaceVariant)
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                            if (count == 0) Box(Modifier.padding(bottom = 1.dp).size(6.dp).clip(CircleShape).background(cs.outlineVariant))
+                            else Box(Modifier.fillMaxWidth(.62f).fillMaxHeight(share)
+                                .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    if (today) listOf(cs.primary, cs.primary.copy(alpha = .78f)) else listOf(cs.primary.copy(alpha = .42f), cs.primary.copy(alpha = .24f)))))
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            labels.forEach { label ->
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { index, label ->
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                    color = if (index == labels.lastIndex) cs.primary else cs.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
             }
         }
+        if (counts.sum() == 0) Text(stringResource(R.string.overview_chart_empty), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }
 
@@ -493,14 +543,14 @@ private fun EditWashProfileSheet(wash: Wash, loading: Boolean, error: String?, o
 // ---------------------------- Лояльность ----------------------------
 
 @Composable
-private fun OwnerLoyalty(rules: LoyaltyRules, loading: Boolean, onBack: () -> Unit, onUpdate: (Int, Int, Int, Int) -> Unit) {
+private fun OwnerLoyalty(rules: LoyaltyRules, plans: List<SubscriptionPlan>, loading: Boolean, error: String?, onBack: () -> Unit,
+    onSavePlan: (String?, String, Int, Int, Int, Int, Boolean, () -> Unit) -> Unit, onUpdate: (Int, Int, Int) -> Unit) {
     var cashback by rememberSaveable(rules) { mutableIntStateOf(rules.cashbackPercent) }
     var spend by rememberSaveable(rules) { mutableIntStateOf(rules.maxSpendPercent) }
     var expiry by rememberSaveable(rules) { mutableIntStateOf(rules.validityDays) }
-    var price by rememberSaveable(rules) { mutableStateOf(rules.subscriptionPrice.toString()) }
-    val priceValue = price.toIntOrNull()
-    val priceValid = priceValue != null && (priceValue == 0 || priceValue in 100..100_000)
-    val changed = cashback != rules.cashbackPercent || spend != rules.maxSpendPercent || expiry != rules.validityDays || priceValue != rules.subscriptionPrice
+    // null — лист закрыт, "" — новый абонемент, иначе id изменяемого.
+    var planSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    val changed = cashback != rules.cashbackPercent || spend != rules.maxSpendPercent || expiry != rules.validityDays
     val expiryDate = LocalDate.now(WashTime.zone).plusDays(expiry.toLong()).format(DateTimeFormatter.ofPattern("d MMMM yyyy", russian))
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.business_loyalty), subtitle = stringResource(R.string.business_loyalty_intro), onBack = onBack)
@@ -513,16 +563,20 @@ private fun OwnerLoyalty(rules: LoyaltyRules, loading: Boolean, onBack: () -> Un
             RuleSlider(stringResource(R.string.business_cashback_percent), "$cashback%", stringResource(R.string.business_cashback_hint), cashback, 0..50, !loading) { cashback = it }
             RuleSlider(stringResource(R.string.business_spend_percent), "$spend%", stringResource(R.string.business_spend_hint), spend, 0..100, !loading) { spend = it }
             RuleSlider(stringResource(R.string.business_bonus_days), "$expiry ${plural(expiry, "день", "дня", "дней")}", stringResource(R.string.business_expiry_hint), expiry, 1..365, !loading) { expiry = it }
-            LwCard(spacing = 10.dp) {
-                Text(stringResource(R.string.business_subscription_price), style = MaterialTheme.typography.titleSmall)
-                NumberField(price, { price = it }, stringResource(R.string.ui_price), stringResource(R.string.business_subscription_price_hint), !loading, "₽",
-                    isError = !priceValid)
-            }
+            PlansSection(plans, loading) { planSheet = it?.id ?: "" }
             LwNote(stringResource(R.string.business_loyalty_rule_note), tone = Tone.NEUTRAL, icon = Icons.Rounded.Info)
         }
         LwBottomBar {
-            LwButton(stringResource(R.string.business_save_rules), { onUpdate(cashback, spend, expiry, priceValue ?: 0) }, Modifier.fillMaxWidth(),
-                enabled = changed && priceValid, loading = loading)
+            LwButton(stringResource(R.string.business_save_rules), { onUpdate(cashback, spend, expiry) }, Modifier.fillMaxWidth(),
+                enabled = changed, loading = loading)
+        }
+    }
+    planSheet?.let { id ->
+        val plan = plans.find { it.id == id }
+        key(id) {
+            PlanSheet(plan, loading, error, onDismiss = { planSheet = null }) { title, visits, price, days, cap, active ->
+                onSavePlan(plan?.id, title, visits, price, days, cap, active) { planSheet = null }
+            }
         }
     }
 }
@@ -543,8 +597,9 @@ private fun RuleSlider(title: String, value: String, hint: String, current: Int,
 
 @Composable
 private fun OwnerTeam(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, loading: Boolean, error: String?, onBack: () -> Unit,
-    onAdd: (String, String, String, String, String, () -> Unit) -> Unit, onActive: (String, Boolean) -> Unit) {
+    onAdd: (String, String, String, String, (Employee) -> Unit) -> Unit, onActive: (String, Boolean) -> Unit) {
     var add by rememberSaveable { mutableStateOf(false) }
+    var created by rememberSaveable { mutableStateOf<String?>(null) }
     val employees = snapshot.employees.filter { it.ownerId == ownerId }
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.business_team), subtitle = stringResource(R.string.business_employee_access_note), onBack = onBack)
@@ -556,6 +611,9 @@ private fun OwnerTeam(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>
                         subtitle = listOfNotNull(stringResource(R.string.business_employee_details, employee.position, washes.find { it.id == employee.washId }?.name.orEmpty()),
                             employee.phone.takeIf { it.isNotBlank() }).joinToString("\n"),
                         leading = { LwAvatar(employee.name, size = 44.dp) })
+                    if (employee.temporaryPassword.isNotBlank()) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        CredentialCard(stringResource(R.string.employee_login), employee.phone, employee.temporaryPassword)
+                    }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     LwSwitchRow(stringResource(if (employee.active) R.string.business_access_active else R.string.business_access_disabled), employee.active,
                         { onActive(employee.id, it) }, enabled = !loading)
@@ -566,22 +624,30 @@ private fun OwnerTeam(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>
             LwButton(stringResource(R.string.business_add_employee), { add = true }, Modifier.fillMaxWidth(), enabled = washes.isNotEmpty() && !loading, icon = Icons.Rounded.PersonAdd)
         }
     }
-    if (add) EmployeeSheet(washes, loading, error, onDismiss = { add = false }) { washId, name, position, phone, password -> onAdd(washId, name, position, phone, password) { add = false } }
+    if (add) EmployeeSheet(washes, loading, error, onDismiss = { add = false }) { washId, name, position, phone ->
+        onAdd(washId, name, position, phone) { employee -> add = false; created = employee.id }
+    }
+    employees.find { it.id == created }?.let { employee ->
+        LwSheet({ created = null }) {
+            LwSheetTitle(stringResource(R.string.employee_created_title), stringResource(R.string.employee_created_body), Icons.Rounded.Key, Tone.SUCCESS)
+            if (employee.temporaryPassword.isNotBlank()) CredentialCard(stringResource(R.string.employee_login), employee.phone, employee.temporaryPassword)
+            else LwNote(stringResource(R.string.employee_password_hidden), tone = Tone.NEUTRAL)
+            LwButton(stringResource(R.string.ui_done), { created = null }, Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @Composable
-private fun EmployeeSheet(washes: List<Wash>, loading: Boolean, error: String?, onDismiss: () -> Unit, onAdd: (String, String, String, String, String) -> Unit) {
+private fun EmployeeSheet(washes: List<Wash>, loading: Boolean, error: String?, onDismiss: () -> Unit, onAdd: (String, String, String, String) -> Unit) {
     var washId by rememberSaveable { mutableStateOf(washes.firstOrNull()?.id.orEmpty()) }
     var name by rememberSaveable { mutableStateOf("") }
     var position by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
     val missing = buildList {
         if (washId.isBlank()) add(stringResource(R.string.ui_missing_wash))
         if (name.trim().length < 2) add(stringResource(R.string.ui_missing_name))
         if (position.trim().isEmpty()) add(stringResource(R.string.ui_missing_position))
         if (phone.length != 10) add(stringResource(R.string.ui_missing_phone))
-        if (!isValidPassword(password)) add(stringResource(R.string.ui_missing_strong_password))
     }
     LwSheet(onDismiss, locked = loading) {
         LwSheetTitle(stringResource(R.string.business_add_employee), stringResource(R.string.business_employee_access_note), Icons.Rounded.PersonAdd)
@@ -597,11 +663,9 @@ private fun EmployeeSheet(washes: List<Wash>, loading: Boolean, error: String?, 
         }
         LwTextField(position, { position = it.take(40) }, stringResource(R.string.business_employee_position), enabled = !loading)
         PhoneField(phone, { phone = it }, enabled = !loading)
-        LwTextField(password, { password = it }, stringResource(R.string.business_temporary_password), enabled = !loading, leadingIcon = Icons.Rounded.Lock,
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            supporting = stringResource(R.string.business_temporary_password_hint))
+        LwNote(stringResource(R.string.employee_password_generated), tone = Tone.NEUTRAL, icon = Icons.Rounded.Key)
         LwErrorText(error)
-        LwButton(stringResource(R.string.business_create_account), { onAdd(washId, name.trim(), position.trim(), "+7$phone", password) }, Modifier.fillMaxWidth(),
+        LwButton(stringResource(R.string.business_create_account), { onAdd(washId, name.trim(), position.trim(), "+7$phone") }, Modifier.fillMaxWidth(),
             enabled = missing.isEmpty(), loading = loading)
         LwMissingHint(missing)
     }

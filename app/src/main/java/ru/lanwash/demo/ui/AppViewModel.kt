@@ -90,6 +90,24 @@ class AppViewModel @Inject constructor(private val repository: LanWashRepository
             finally { refreshing = false }
         }
     }
+    private val _pulling = MutableStateFlow(false)
+    /** Обновление свайпом вниз: индикатор держится, пока не придёт свежий снимок. */
+    val pulling: kotlinx.coroutines.flow.StateFlow<Boolean> = _pulling
+
+    fun pullRefresh() {
+        if (_pulling.value) return
+        _pulling.value = true
+        viewModelScope.launch {
+            try {
+                repository.refresh()
+                kotlinx.coroutines.delay(350)
+            }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { _error.value = e.message ?: "Не удалось обновить данные" }
+            finally { _pulling.value = false }
+        }
+    }
+
     fun clearError() { _error.value = null }
     fun resetBooking() { _bookingId.value = null; clearError() }
     fun fail(message: String) { _error.value = message }

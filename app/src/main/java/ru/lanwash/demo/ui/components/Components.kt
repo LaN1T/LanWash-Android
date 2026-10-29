@@ -17,7 +17,10 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,6 +56,13 @@ private val rubles = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-R
 fun money(amount: Int): String = rubles.format(amount) + " ₽"
 
 fun number(amount: Int): String = rubles.format(amount)
+
+/** Сумма для узкой плашки: от миллиона — «1,2 млн ₽», от ста тысяч — «125 тыс. ₽». */
+fun compactMoney(amount: Int): String = when {
+    amount >= 1_000_000 -> String.format(java.util.Locale.forLanguageTag("ru"), "%.1f млн ₽", amount / 1_000_000.0).replace(",0 ", " ")
+    amount >= 100_000 -> "${amount / 1_000} тыс. ₽"
+    else -> money(amount)
+}
 
 fun durationText(minutes: Int): String = when {
     minutes < 60 -> "$minutes мин"
@@ -437,7 +447,11 @@ fun LwKeyValue(label: String, value: String, modifier: Modifier = Modifier, emph
 fun LwMetric(value: String, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, valueColor: Color = Color.Unspecified) {
     LwCard(modifier, spacing = 6.dp, contentPadding = PaddingValues(16.dp)) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Значение уменьшается, чтобы поместиться в узкую плашку целиком, а не обрезаться многоточием.
+        var scale by remember(value) { mutableFloatStateOf(1f) }
+        val base = MaterialTheme.typography.headlineMedium
+        Text(value, style = base.copy(fontSize = base.fontSize * scale), color = valueColor, maxLines = 1, softWrap = false,
+            onTextLayout = { layout -> if (layout.hasVisualOverflow && scale > .55f) scale -= .08f })
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
 }

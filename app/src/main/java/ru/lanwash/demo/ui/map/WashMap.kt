@@ -34,10 +34,6 @@ import com.yandex.mapkit.map.InputListener
 import com.yandex.mapkit.map.Map
 import com.yandex.mapkit.map.MapObjectTapListener
 import com.yandex.mapkit.mapview.MapView
-import com.yandex.mapkit.user_location.UserLocationLayer
-import com.yandex.mapkit.user_location.UserLocationObjectListener
-import com.yandex.mapkit.user_location.UserLocationView
-import com.yandex.mapkit.layers.ObjectEvent
 import com.yandex.runtime.image.ImageProvider
 import kotlinx.coroutines.withContext
 import ru.lanwash.demo.R
@@ -61,12 +57,14 @@ data class WashMarker(val id: String, val latitude: Double, val longitude: Doubl
 
 class WashMapController internal constructor() {
     internal var mapView: MapView? = null
-    internal var userLocationLayer: UserLocationLayer? = null
+    /** Последняя точка клиента от LocationManager; рисуется своей меткой (см. [WashMap]). */
+    internal var userPoint: Point? = null
     internal var locationManager: LocationManager? = null
     internal var onMarkerClick: (String) -> Unit = {}
     internal var appliedMarkers: List<WashMarker>? = null
     internal var appliedLogos: kotlin.collections.Map<String, Bitmap> = emptyMap()
-    internal var userLocationObjectListener: UserLocationObjectListener? = null
+    /** MapKit держит слушателей слабыми ссылками — храним свой, пока карта на экране. */
+    internal var userLocationListener: LocationListener? = null
     internal val tapListener = MapObjectTapListener { mapObject, _ ->
         val id = mapObject.userData as? String
         if (id != null) { onMarkerClick(id); true } else false
@@ -82,10 +80,10 @@ class WashMapController internal constructor() {
 
     fun moveToUserLocation(zoom: Float = WASH_ZOOM) {
         val map = mapView?.mapWindow?.map ?: return
-        val anchored = userLocationLayer?.cameraPosition()
+        val anchored = userPoint
         if (anchored != null) {
-            LastKnownLocation.update(anchored.target.latitude, anchored.target.longitude)
-            map.move(CameraPosition(anchored.target, zoom, 0f, 0f), Animation(Animation.Type.SMOOTH, 0.5f), null)
+            LastKnownLocation.update(anchored.latitude, anchored.longitude)
+            map.move(CameraPosition(anchored, zoom, 0f, 0f), Animation(Animation.Type.SMOOTH, 0.5f), null)
             return
         }
         val manager = locationManager
@@ -105,9 +103,9 @@ class WashMapController internal constructor() {
     }
 
     fun refreshUserLocation() {
-        val anchored = userLocationLayer?.cameraPosition()
+        val anchored = userPoint
         if (anchored != null) {
-            LastKnownLocation.update(anchored.target.latitude, anchored.target.longitude)
+            LastKnownLocation.update(anchored.latitude, anchored.longitude)
             return
         }
         locationManager?.requestSingleUpdate(object : LocationListener {
@@ -127,10 +125,10 @@ class WashMapController internal constructor() {
 
     fun moveToUserLocationReliably(zoom: Float = WASH_ZOOM, shouldMove: () -> Boolean = { true }, onResult: (Boolean) -> Unit = {}) {
         val map = mapView?.mapWindow?.map ?: return
-        val anchored = userLocationLayer?.cameraPosition()
+        val anchored = userPoint
         if (anchored != null) {
-            LastKnownLocation.update(anchored.target.latitude, anchored.target.longitude)
-            if (shouldMove()) map.move(CameraPosition(anchored.target, zoom, 0f, 0f), Animation(Animation.Type.SMOOTH, 0.5f), null)
+            LastKnownLocation.update(anchored.latitude, anchored.longitude)
+            if (shouldMove()) map.move(CameraPosition(anchored, zoom, 0f, 0f), Animation(Animation.Type.SMOOTH, 0.5f), null)
             onResult(true)
             return
         }
@@ -228,33 +226,39 @@ fun WashMap(
         }
     }
     val userLocationPin = remember(context.resources) { userPin(context.resources) }
-    val userLocationLayer = remember(mapView) {
-        MapKitFactory.getInstance().createUserLocationLayer(mapView.mapWindow).apply {
-            isHeadingModeActive = false
-            controller.userLocationLayer = this
-        }
-    }
-    DisposableEffect(userLocationLayer, userLocationPin) {
-        fun applyStyle(view: UserLocationView) {
-            view.pin.setIcon(ImageProvider.fromBitmap(userLocationPin), IconStyle().setAnchor(PointF(0.5f, 0.5f)))
-            view.arrow.setIcon(ImageProvider.fromBitmap(userLocationPin), IconStyle().setAnchor(PointF(0.5f, 0.5f)))
-            view.accuracyCircle.fillColor = 0x26E4362E
-            view.accuracyCircle.strokeColor = 0x59E4362E
-            view.accuracyCircle.strokeWidth = 1f
-        }
-        val listener = object : UserLocationObjectListener {
-            override fun onObjectAdded(view: UserLocationView) = applyStyle(view)
-            override fun onObjectRemoved(view: UserLocationView) {}
-            override fun onObjectUpdated(view: UserLocationView, event: ObjectEvent) = applyStyle(view)
-        }
-        userLocationLayer.setObjectListener(listener)
-        controller.userLocationObjectListener = listener
-        onDispose {
-            userLocationLayer.setObjectListener(null)
-            controller.userLocationObjectListener = null
+    // Своя метка вместо слоя MapKit: слой сам переключается на стрелку направления и синий круг точности,
+    // а клиенту нужна всегда одна и та же красная точка, как в Яндекс Картах.
+    val userCollection = remember(mapView) { mapView.mapWindow.map.mapObjects.addCollection() }
+    val userMark = remember(userCollection, userLocationPin) {
+        userCollection.addPlacemark(Point(MOSCOW_LATITUDE, MOSCOW_LONGITUDE)).apply {
+            setIcon(ImageProvider.fromBitmap(userLocationPin))
+            setIconStyle(IconStyle().setAnchor(PointF(0.5f, 0.5f)))
+            zIndex = 20f
+            isVisible = false
         }
     }
     val locationManager = remember(mapView) { MapKitFactory.getInstance().createLocationManager().also { controller.locationManager = it } }
+    DisposableEffect(locationManager, userMark, showUserLocation) {
+        if (!showUserLocation) {
+            userMark.isVisible = false
+            return@DisposableEffect onDispose {}
+        }
+        val listener = object : LocationListener {
+            override fun onLocationUpdated(location: Location) {
+                userMark.geometry = location.position
+                userMark.isVisible = true
+                controller.userPoint = location.position
+                LastKnownLocation.update(location.position.latitude, location.position.longitude)
+            }
+            override fun onLocationStatusUpdated(status: LocationStatus) {}
+        }
+        controller.userLocationListener = listener
+        locationManager.subscribeForLocationUpdates(SubscriptionSettings(UseInBackground.DISALLOW, Purpose.GENERAL), listener)
+        onDispose {
+            locationManager.unsubscribe(listener)
+            if (controller.userLocationListener === listener) controller.userLocationListener = null
+        }
+    }
     val logoPaths = markers.mapNotNull { it.logoPath }.distinct()
     val logos by produceState(emptyMap<String, Bitmap>(), logoPaths) {
         value = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -268,7 +272,6 @@ fun WashMap(
         val map = view.mapWindow.map
         if (map.isNightModeEnabled != nightMode) map.isNightModeEnabled = nightMode
         controller.onMarkerClick = onMarkerClick
-        if (userLocationLayer.isVisible != showUserLocation) userLocationLayer.isVisible = showUserLocation
         if (controller.appliedMarkers != markers || controller.appliedLogos != logos) {
             controller.appliedMarkers = markers
             controller.appliedLogos = logos

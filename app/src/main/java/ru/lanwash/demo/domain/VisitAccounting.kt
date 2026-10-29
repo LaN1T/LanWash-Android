@@ -30,10 +30,15 @@ fun AppSnapshot.paymentQuote(appointment: Appointment, now: Long = System.curren
         BonusEngine.cashback(appointment.total, spend, rules), false)
 }
 
+/** Пост занят по расписанию записи или машиной, которая заехала в бокс и ещё не оплатила визит. */
 fun AppSnapshot.freePosts(wash: Wash, now: Long = System.currentTimeMillis()): Int = (1..wash.posts).count { post ->
-    appointments.none { booking -> booking.washId == wash.id && booking.post == post &&
-        booking.status == AppointmentStatus.EXPECTED && now >= booking.startAt && now < booking.startAt + booking.durationMinutes * 60_000L }
+    appointments.none { booking -> booking.washId == wash.id && booking.post == post && booking.status == AppointmentStatus.EXPECTED &&
+        (booking.arrivedAt != null || now >= booking.startAt && now < booking.startAt + booking.durationMinutes * 60_000L) }
 }
+
+/** Машины в боксах мойки прямо сейчас: отмечен заезд, визит ещё не оплачен. */
+fun AppSnapshot.carsInBoxes(washId: String): List<Appointment> =
+    appointments.filter { it.washId == washId && it.status == AppointmentStatus.EXPECTED && it.arrivedAt != null }
 
 enum class VisitKind { APPOINTMENT, RECEIPT }
 

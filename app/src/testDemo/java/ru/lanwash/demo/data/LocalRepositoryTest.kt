@@ -84,16 +84,18 @@ class LocalRepositoryTest {
         assertEquals(1156, snapshot.walletBalance("client", "owner", clock.now()))
     }
 
-    @Test fun cashierCannotConfirmFutureOrPastDayButCompletedRetriesStayIdempotent() = runBlocking {
+    @Test fun cashierConfirmsTodayOrEarlyArrivalButNotPastDayAndRetriesStayIdempotent() = runBlocking {
         val visit = data().appointments.single { it.id == "appointment-demo" }
+        val before = clock.millis
         repo.signInDemo(Role.EMPLOYEE)
-        assertTrue(runCatching { repo.completeAppointment(visit.id) }.isFailure)
         clock.millis = visit.startAt + BonusEngine.DAY_MILLIS
         assertTrue(runCatching { repo.completeAppointment(visit.id) }.isFailure)
         assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == visit.id }.status)
         assertTrue(data().operations.none { it.id == "payment:${visit.id}" })
-        clock.millis = visit.startAt
+        // Клиент приехал раньше записи — визит проводится сейчас.
+        clock.millis = before
         val completed = repo.completeAppointment(visit.id)
+        assertEquals(AppointmentStatus.COMPLETED, completed.status)
         clock.millis += BonusEngine.DAY_MILLIS
         assertEquals(completed, repo.completeAppointment(visit.id))
         assertEquals(1, data().operations.count { it.id == "payment:${visit.id}" })
@@ -106,16 +108,21 @@ class LocalRepositoryTest {
     @Test fun clientCannotConfirmPaymentsOrChangeOwnerRules() = runBlocking {
         repo.signInDemo(Role.CLIENT)
         assertTrue(runCatching { repo.completeAppointment("appointment-demo") }.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(runCatching { repo.updateLoyaltyRules(20, 40, 30, 0) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { repo.updateLoyaltyRules(20, 40, 30) }.exceptionOrNull() is IllegalArgumentException)
         assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == "appointment-demo" }.status)
     }
 
     @Test fun newEmployeeCanSignInAndDisabledEmployeeCannotWrite() = runBlocking {
         repo.signInDemo(Role.OWNER)
-        val employee = repo.addEmployee("arbat", "Сергей", "Кассир", "+79991234567", "WashPass2026!")
+        // Пароль придумывает приложение; владелец видит его, пока сотрудник не сменит пароль.
+        val employee = repo.addEmployee("arbat", "Сергей", "Кассир", "+79991234567")
+        val temporary = employee.temporaryPassword
+        assertTrue(temporary.isNotBlank())
         repo.signOut()
-        repo.signIn("8 999 123-45-67", "WashPass2026!")
+        repo.signIn("8 999 123-45-67", temporary)
         assertEquals(employee.id, data().currentUser?.id)
+        repo.changePassword(temporary, "WashPass2026!")
+        assertEquals("", data().employees.single { it.id == employee.id }.temporaryPassword)
         repo.signInDemo(Role.OWNER)
         repo.setEmployeeActive(employee.id, false)
         repo.signOut()
@@ -186,7 +193,7 @@ class LocalRepositoryTest {
         val zone = ZoneId.of("Europe/Moscow")
         val start = LocalDate.now(zone).plusDays(2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val booking = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), start)
-        val otherNetwork = repo.purchaseSubscription("owner-shine")
+        val otherNetwork = repo.purchaseSubscription("plan-owner-shine")
         assertTrue(runCatching { repo.useSubscription(booking.id, otherNetwork.id) }.isFailure)
         repo.useSubscription(booking.id, "subscription-demo")
         val cash = repo.useSubscription(booking.id, "")
@@ -238,7 +245,7 @@ class LocalRepositoryTest {
         val day = LocalDate.now(zone).plusDays(2)
         val first = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 240)
         repo.signInDemo(Role.OWNER)
-        repo.updateLoyaltyRules(2, 10, 1, DemoData.SUBSCRIPTION_PRICE)
+        repo.updateLoyaltyRules(2, 10, 1)
         repo.signInDemo(Role.CLIENT)
         val second = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), 80)
         assertEquals(30, first.loyaltyRulesQuote?.maxSpendPercent)
@@ -403,7 +410,9 @@ class LocalRepositoryTest {
         assertEquals(60, repaired.services.single { it.id == "akvasim-complex" }.durationMinutes)
         assertEquals(1200, repaired.services.single { it.id == "akvasim-standard" }.price)
         assertEquals(25, repaired.services.single { it.id == "akvasim-standard" }.durationMinutes)
-        assertEquals(LoyaltyRules("owner-akvasim", subscriptionPrice = DemoData.SUBSCRIPTION_PRICE), repaired.rules.single { it.ownerId == "owner-akvasim" })
+        assertEquals(LoyaltyRules("owner-akvasim"), repaired.rules.single { it.ownerId == "owner-akvasim" })
+        // Прежняя цена из правил стала абонементом сети «10 базовых моек».
+        assertEquals(DemoData.SUBSCRIPTION_PRICE, repaired.subscriptionPlans.single { it.ownerId == "owner-akvasim" }.price)
         repo.signIn("+79000000011", DemoData.DEMO_PASSWORD)
         assertEquals("owner-akvasim", data().currentUser?.ownerId)
     }
@@ -449,7 +458,7 @@ class LocalRepositoryTest {
 
     @Test fun aZeroMoneyQuoteCannotSilentlyChangeFromBonusesToSubscription() = runBlocking {
         repo.signInDemo(Role.OWNER)
-        repo.updateLoyaltyRules(10, 100, 90, DemoData.SUBSCRIPTION_PRICE)
+        repo.updateLoyaltyRules(10, 100, 90)
         repo.signInDemo(Role.CLIENT)
         val zone = ZoneId.of("Europe/Moscow")
         val start = LocalDate.now(zone).plusDays(1).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
@@ -757,5 +766,38 @@ class LocalRepositoryTest {
         assertTrue(runCatching { repo.activateNetwork(" ") }.isFailure)
         repo.signIn("+79000000008", DemoData.DEMO_PASSWORD)
         assertTrue(runCatching { repo.activateNetwork("Одна мойка") }.isFailure)
+    }
+
+    @Test fun noShowArrivalWalkInReviewAndOwnPlan() = runBlocking {
+        val zone = ZoneId.of("Europe/Moscow")
+        val day = LocalDate.now(zone).plusDays(1)
+        repo.signInDemo(Role.CLIENT)
+        val late = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli())
+        val inBox = repo.createAppointment("arbat", "camry", listOf("arbat-basic"), day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())
+        // Без отметки заезда запись отменяется через 20 минут после начала, с отметкой — ждёт оплаты.
+        clock.millis = inBox.startAt + 5 * 60_000L
+        repo.signInDemo(Role.EMPLOYEE)
+        repo.setArrived(inBox.id, true)
+        clock.millis = inBox.startAt + 40 * 60_000L
+        repo.refreshTime()
+        assertEquals(CancelReason.NO_SHOW, data().appointments.single { it.id == late.id }.cancelReason)
+        assertEquals(AppointmentStatus.EXPECTED, data().appointments.single { it.id == inBox.id }.status)
+        // Визит без записи по личному QR: кешбэк как за обычный визит.
+        val visit = repo.completeWalkIn("client", listOf("arbat-basic"), 0, PaymentChannel.CASH)
+        assertTrue(visit.walkIn)
+        assertEquals(80, visit.cashback)
+        // Отзыв — только после визита; повторный отзыв заменяет прежний.
+        repo.signInDemo(Role.CLIENT)
+        repo.submitReview("arbat", 4, "Хорошо")
+        repo.submitReview("arbat", 5, "Отлично")
+        assertEquals(listOf(5), data().reviews.filter { it.userId == "client" }.map { it.rating })
+        assertTrue(runCatching { repo.submitReview("akvasim", 5, "") }.isFailure)
+        // Свой абонемент владельца продаётся с его условиями.
+        repo.signInDemo(Role.OWNER)
+        val plan = repo.saveSubscriptionPlan(null, "5 комплексных", 5, 4_000, 60, 1_600)
+        repo.signInDemo(Role.CLIENT)
+        val bought = repo.purchaseSubscription(plan.id)
+        assertEquals(5, bought.totalVisits)
+        assertEquals(1_600, bought.maxVisitTotal)
     }
 }

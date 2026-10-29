@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
@@ -42,25 +43,30 @@ fun EmployeeScreen(
     onScan: () -> Unit,
     onComplete: (String, AppointmentPaymentQuote, () -> Unit) -> Unit,
     onDecideReceipt: (String, Boolean, () -> Unit) -> Unit,
+    onArrival: (String, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
 ) {
     val user = snapshot.currentUser
     val washId = user?.washId.orEmpty()
-    if (section == EmployeeSection.BOOKINGS) EmployeeBookings(snapshot, washId, loading, error, onScan, onComplete) { onSection(EmployeeSection.RECEIPTS) }
+    if (section == EmployeeSection.BOOKINGS) EmployeeBookings(snapshot, washId, loading, error, onScan, onComplete, onArrival) { onSection(EmployeeSection.RECEIPTS) }
     else EmployeeReceipts(snapshot, washId, loading, error, onDecideReceipt)
 }
 
 @Composable
 private fun EmployeeBookings(snapshot: AppSnapshot, washId: String, loading: Boolean, error: String?, onScan: () -> Unit,
-    onComplete: (String, AppointmentPaymentQuote, () -> Unit) -> Unit, onReceipts: () -> Unit) {
+    onComplete: (String, AppointmentPaymentQuote, () -> Unit) -> Unit, onArrival: (String, Boolean, () -> Unit) -> Unit, onReceipts: () -> Unit) {
     var selectedPaymentId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Отметка заезда: id записи и новое значение — подтверждается в листе, вдруг оператор ошибся.
+    var arrival by rememberSaveable { mutableStateOf<Pair<String, Boolean>?>(null) }
     val now = rememberAppNow()
     val user = snapshot.currentUser
     val wash = snapshot.washes.find { it.id == washId }
     val employee = snapshot.employees.find { it.userId == user?.id }
     val today = LocalDate.now(WashTime.zone)
-    val bookings = snapshot.appointments.filter { it.washId == washId && localDate(it.startAt) == today }.sortedBy { it.startAt }
+    // Сегодняшние записи и визиты, плюс запись на другой день, если клиент приехал раньше и машина уже в боксе.
+    val bookings = snapshot.appointments.filter { it.washId == washId && (localDate(it.startAt) == today ||
+        it.status == AppointmentStatus.EXPECTED && it.arrivedAt != null) }.sortedBy { it.startAt }
     val waiting = bookings.filter { it.status == AppointmentStatus.EXPECTED }
     val done = bookings.filter { it.status == AppointmentStatus.COMPLETED }
     val next = waiting.firstOrNull()
@@ -71,17 +77,17 @@ private fun EmployeeBookings(snapshot: AppSnapshot, washId: String, loading: Boo
                 " · " + listOfNotNull(user?.name?.substringBefore(' '), employee?.position?.lowercase(russian)).joinToString(", "))
         LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LwMetric(waiting.size.toString(), stringResource(R.string.business_waiting), Modifier.weight(1f), valueColor = MaterialTheme.extendedColors.warning)
-                    LwMetric(done.size.toString(), stringResource(R.string.business_done), Modifier.weight(1f), valueColor = MaterialTheme.extendedColors.success)
-                    Box(Modifier.weight(1f).clip(CardShape).clickable(onClick = onReceipts)) {
-                        LwMetric(receiptCount.toString(), stringResource(R.string.business_receipts), Modifier.fillMaxWidth(),
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LwMetric(waiting.size.toString(), stringResource(R.string.business_waiting), Modifier.weight(1f).fillMaxHeight(), valueColor = MaterialTheme.extendedColors.warning)
+                    LwMetric(done.size.toString(), stringResource(R.string.business_done), Modifier.weight(1f).fillMaxHeight(), valueColor = MaterialTheme.extendedColors.success)
+                    Box(Modifier.weight(1f).fillMaxHeight().clip(CardShape).clickable(onClick = onReceipts)) {
+                        LwMetric(receiptCount.toString(), stringResource(R.string.business_receipts), Modifier.fillMaxSize(),
                             valueColor = if (receiptCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
             if (next != null) item(key = "next-${next.id}") {
-                NextCarHero(snapshot, next, now, loading, onScan) { selectedPaymentId = next.id }
+                NextCarHero(snapshot, next, now, loading, { arrival = next.id to (next.arrivedAt == null) }) { selectedPaymentId = next.id }
             } else item {
                 LwEmptyState(Icons.Rounded.EventAvailable, stringResource(R.string.ui_no_more_today), body = stringResource(R.string.ui_no_more_today_body))
             }
@@ -113,25 +119,53 @@ private fun EmployeeBookings(snapshot: AppSnapshot, washId: String, loading: Boo
         }
     }
     snapshot.appointments.find { it.id == selectedPaymentId }?.let { appointment ->
-        PaymentConfirmation(snapshot, appointment, { selectedPaymentId = null }, loading, error) { quote ->
+        PaymentConfirmation(snapshot, appointment, { selectedPaymentId = null }, loading, error,
+            onArrival = { arrived -> selectedPaymentId = null; arrival = appointment.id to arrived }) { quote ->
             onComplete(appointment.id, quote) { selectedPaymentId = null }
+        }
+    }
+    arrival?.let { (id, arrived) ->
+        snapshot.appointments.find { it.id == id }?.let { appointment ->
+            ArrivalSheet(snapshot, appointment, arrived, now, loading, error, onDismiss = { arrival = null }) {
+                onArrival(appointment.id, arrived) { arrival = null }
+            }
         }
     }
 }
 
+/** Подтверждение «Заехал в бокс» или снятия ошибочной отметки. */
 @Composable
-private fun NextCarHero(snapshot: AppSnapshot, appointment: Appointment, now: Long, loading: Boolean, onScan: () -> Unit, onPay: () -> Unit) {
+internal fun ArrivalSheet(snapshot: AppSnapshot, appointment: Appointment, arrived: Boolean, now: Long, loading: Boolean, error: String?,
+    onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val client = snapshot.users.find { it.id == appointment.userId }?.name.orEmpty()
+    LwConfirmSheet(
+        title = stringResource(if (arrived) R.string.arrival_confirm_title else R.string.arrival_undo_title),
+        body = when {
+            arrived -> stringResource(R.string.arrival_confirm_body, listOf(client, bookedCarTitle(snapshot, appointment)).filter { it.isNotBlank() }
+                .joinToString(" · "), stringResource(R.string.ui_post, appointment.post))
+            now > appointment.noShowAt -> stringResource(R.string.arrival_undo_late_body)
+            else -> stringResource(R.string.arrival_undo_body, timeText(appointment.noShowAt))
+        },
+        confirm = stringResource(if (arrived) R.string.arrival_mark else R.string.arrival_undo),
+        onConfirm = onConfirm, onDismiss = onDismiss, destructive = !arrived, loading = loading, error = error,
+        icon = if (arrived) Icons.Rounded.DirectionsCar else Icons.Rounded.Undo)
+}
+
+@Composable
+private fun NextCarHero(snapshot: AppSnapshot, appointment: Appointment, now: Long, loading: Boolean, onArrival: () -> Unit, onPay: () -> Unit) {
     val client = snapshot.users.find { it.id == appointment.userId }
     val quote = snapshot.paymentQuote(appointment, now)
+    val arrivedAt = appointment.arrivedAt
     LwHeroCard {
-        HeroChip(stringResource(R.string.ui_next_car) + " · " + untilText(appointment.startAt, now), icon = Icons.Rounded.Schedule)
+        if (arrivedAt != null) HeroChip(stringResource(R.string.arrival_in_box, timeText(arrivedAt)), icon = Icons.Rounded.DirectionsCar)
+        else HeroChip(stringResource(R.string.ui_next_car) + " · " + untilText(appointment.startAt, now), icon = Icons.Rounded.Schedule)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(timeText(appointment.startAt), Modifier.weight(1f), style = MaterialTheme.typography.displayLarge)
             Text(stringResource(R.string.ui_post, appointment.post), Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleLarge)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(bookedCarTitle(snapshot, appointment), style = MaterialTheme.typography.titleLarge)
+                Text(bookedCarTitle(snapshot, appointment), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(client?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .86f))
             }
             if (appointment.carPlate.isNotBlank()) RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
@@ -140,10 +174,15 @@ private fun NextCarHero(snapshot: AppSnapshot, appointment: Appointment, now: Lo
         HeroChip(if (quote.subscription) stringResource(R.string.business_subscription_payment)
             else stringResource(R.string.ui_to_collect, money(quote.moneyPaid)) + if (quote.bonusSpend > 0) " · " + stringResource(R.string.ui_plus_bonuses, bonuses(quote.bonusSpend)) else "",
             icon = Icons.Rounded.Payments)
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LwButton(stringResource(if (quote.subscription) R.string.business_subscription_finish else R.string.business_confirm_payment), onPay, Modifier.weight(1f),
+        // Время записи наступило, а заезд не отмечен: через 20 минут запись отменится как неявка.
+        if (arrivedAt == null && now >= appointment.startAt) HeroChip(stringResource(R.string.arrival_warning, timeText(appointment.noShowAt)), icon = Icons.Rounded.Warning)
+        // Сканер QR — кнопкой внизу экрана; здесь отмечается заезд в бокс, чтобы владелец видел занятость постов.
+        // Кнопки друг под другом: рядом длинные подписи обрезаются на узких экранах.
+        Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LwButton(stringResource(if (quote.subscription) R.string.business_subscription_finish else R.string.business_confirm_payment), onPay, Modifier.fillMaxWidth(),
                 LwButtonStyle.ON_HERO, enabled = !loading, height = 52.dp)
-            LwButton(stringResource(R.string.ui_scan_short), onScan, style = LwButtonStyle.ON_HERO_SOFT, icon = Icons.Rounded.QrCodeScanner, height = 52.dp)
+            LwButton(stringResource(if (arrivedAt == null) R.string.arrival_mark else R.string.arrival_undo), onArrival, Modifier.fillMaxWidth(),
+                LwButtonStyle.ON_HERO_SOFT, icon = if (arrivedAt == null) Icons.Rounded.DirectionsCar else Icons.Rounded.Undo, enabled = !loading, height = 48.dp)
         }
     }
 }
@@ -151,16 +190,21 @@ private fun NextCarHero(snapshot: AppSnapshot, appointment: Appointment, now: Lo
 @Composable
 private fun BookingRow(snapshot: AppSnapshot, appointment: Appointment, now: Long, onClick: (() -> Unit)?) {
     val client = snapshot.users.find { it.id == appointment.userId }
+    val arrivedAt = appointment.arrivedAt
     LwListRow(
-        title = timeText(appointment.startAt) + " · " + bookedCarTitle(snapshot, appointment),
-        subtitle = listOfNotNull(client?.name, appointmentServices(snapshot, appointment), stringResource(R.string.ui_post, appointment.post)).joinToString(" · "),
+        title = if (appointment.walkIn) timeText(appointment.completedAt ?: appointment.startAt) + " · " + stringResource(R.string.walkin_short)
+            else timeText(appointment.startAt) + " · " + bookedCarTitle(snapshot, appointment),
+        subtitle = listOfNotNull(client?.name, appointmentServices(snapshot, appointment),
+            stringResource(R.string.ui_post, appointment.post).takeIf { !appointment.walkIn },
+            arrivedAt?.takeIf { appointment.status == AppointmentStatus.EXPECTED }?.let { stringResource(R.string.arrival_in_box, timeText(it)) },
+            cancelReasonBusiness(appointment)).joinToString(" · "),
         leading = {
             LwIconTile(when (appointment.status) {
-                AppointmentStatus.EXPECTED -> Icons.Rounded.Schedule
+                AppointmentStatus.EXPECTED -> if (arrivedAt != null) Icons.Rounded.DirectionsCar else Icons.Rounded.Schedule
                 AppointmentStatus.COMPLETED -> Icons.Rounded.Check
                 AppointmentStatus.CANCELLED -> Icons.Rounded.Close
             }, tone = when (appointment.status) {
-                AppointmentStatus.EXPECTED -> Tone.WARNING
+                AppointmentStatus.EXPECTED -> if (arrivedAt != null) Tone.BRAND else Tone.WARNING
                 AppointmentStatus.COMPLETED -> Tone.SUCCESS
                 AppointmentStatus.CANCELLED -> Tone.NEUTRAL
             })
@@ -180,8 +224,10 @@ private fun BookingRow(snapshot: AppSnapshot, appointment: Appointment, now: Lon
 
 /** Лист оплаты на кассе: одна крупная сумма, расшифровка ниже и одно главное действие. */
 @Composable
-fun PaymentConfirmation(snapshot: AppSnapshot, appointment: Appointment, onDismiss: () -> Unit, loading: Boolean = false, error: String? = null, onConfirm: (AppointmentPaymentQuote) -> Unit) {
-    val quote = snapshot.paymentQuote(appointment, rememberAppNow())
+fun PaymentConfirmation(snapshot: AppSnapshot, appointment: Appointment, onDismiss: () -> Unit, loading: Boolean = false, error: String? = null,
+    onArrival: ((Boolean) -> Unit)? = null, onConfirm: (AppointmentPaymentQuote) -> Unit) {
+    val now = rememberAppNow()
+    val quote = snapshot.paymentQuote(appointment, now)
     val subscription = quote.subscription
     val client = snapshot.users.find { it.id == appointment.userId }
     LwSheet(onDismiss, locked = loading) {
@@ -193,6 +239,9 @@ fun PaymentConfirmation(snapshot: AppSnapshot, appointment: Appointment, onDismi
             }
             if (appointment.carPlate.isNotBlank()) RegistrationPlate(appointment.carPlate, appointment.carRegion, compact = true)
         }
+        // Клиент перепутал день и приехал раньше: запись на будущую дату проводится как визит сейчас.
+        if (localDate(appointment.startAt).isAfter(localDate(now))) LwNote(stringResource(R.string.arrival_future_booking,
+            relativeDayTime(appointment.startAt)), tone = Tone.WARNING, icon = Icons.Rounded.EventRepeat)
         if (quote.bonusSpend != appointment.bonusSpend) LwNote(stringResource(R.string.business_payment_requoted), tone = Tone.WARNING, icon = Icons.Rounded.Info)
         LwCard(color = MaterialTheme.colorScheme.surfaceContainer, spacing = 8.dp) {
             appointment.serviceQuotes.ifEmpty { snapshot.services.filter { it.id in appointment.serviceIds }.map { BookedService(it.id, it.name, it.price) } }
@@ -211,15 +260,27 @@ fun PaymentConfirmation(snapshot: AppSnapshot, appointment: Appointment, onDismi
         LwErrorText(error)
         LwButton(if (subscription) stringResource(R.string.business_subscription_confirm) else stringResource(R.string.ui_payment_received_amount, money(quote.moneyPaid)),
             { onConfirm(quote) }, Modifier.fillMaxWidth(), enabled = appointment.status == AppointmentStatus.EXPECTED, loading = loading, height = 58.dp)
+        if (onArrival != null && appointment.status == AppointmentStatus.EXPECTED) {
+            val arrived = appointment.arrivedAt != null
+            LwButton(stringResource(if (arrived) R.string.arrival_undo else R.string.arrival_mark), { onArrival(!arrived) }, Modifier.fillMaxWidth(),
+                LwButtonStyle.SECONDARY, icon = if (arrived) Icons.Rounded.Undo else Icons.Rounded.DirectionsCar, enabled = !loading, height = 50.dp)
+        }
         LwButton(stringResource(R.string.business_cancel), onDismiss, Modifier.fillMaxWidth(), LwButtonStyle.GHOST, enabled = !loading)
     }
+}
+
+@Composable
+internal fun cancelReasonBusiness(appointment: Appointment): String? = if (appointment.status != AppointmentStatus.CANCELLED) null else when (appointment.cancelReason) {
+    CancelReason.NO_SHOW -> stringResource(R.string.cancel_reason_no_show_business)
+    CancelReason.CLIENT -> stringResource(R.string.cancel_reason_client_business)
+    else -> null
 }
 
 private fun appointmentServices(snapshot: AppSnapshot, appointment: Appointment): String =
     appointment.serviceQuotes.ifEmpty { snapshot.services.filter { it.id in appointment.serviceIds }.map { BookedService(it.id, it.name, it.price) } }
         .joinToString(" + ") { it.name }
 
-private fun bookedCarTitle(snapshot: AppSnapshot, appointment: Appointment): String =
+internal fun bookedCarTitle(snapshot: AppSnapshot, appointment: Appointment): String =
     appointment.carTitle.ifBlank { snapshot.cars.find { it.id == appointment.carId }?.title.orEmpty() }
 
 @Composable

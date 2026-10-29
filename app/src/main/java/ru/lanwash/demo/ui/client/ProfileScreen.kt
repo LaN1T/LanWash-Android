@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.lanwash.demo.BuildConfig
 import ru.lanwash.demo.R
@@ -63,11 +64,13 @@ fun ProfileScreen(
             LwCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     LwAvatar(user.name, size = 64.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(user.name, style = MaterialTheme.typography.headlineSmall)
-                        Text(displayPhone(user.phone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Роль — под телефоном, а не справа: иначе длинная «Администратор» ломает имя и номер посимвольно.
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(user.name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(displayPhone(user.phone), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, softWrap = false)
+                        LwStatus(user.role.title, Tone.BRAND, icon = roleIcon(user.role))
                     }
-                    LwStatus(user.role.title, Tone.BRAND, icon = roleIcon(user.role))
                 }
                 if (user.role == Role.CLIENT) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
