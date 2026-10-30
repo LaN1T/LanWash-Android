@@ -57,6 +57,10 @@ fun ProfileScreen(
     var logoutSheet by rememberSaveable { mutableStateOf(false) }
     var aboutSheet by rememberSaveable { mutableStateOf(false) }
     val dark = MaterialTheme.extendedColors.dark
+    val level = clientLevel(visits)
+    val levelStart = when { visits < 10 -> 0; visits < 25 -> 10; visits < 50 -> 25; else -> 50 }
+    val levelEnd = when { visits < 10 -> 10; visits < 25 -> 25; visits < 50 -> 50; else -> 50 }
+    val levelProgress = if (levelEnd == levelStart) 1f else (visits - levelStart).toFloat() / (levelEnd - levelStart)
 
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.client_profile_title), onBack = onBack)
@@ -75,13 +79,15 @@ fun ProfileScreen(
                 if (user.role == Role.CLIENT) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.client_profile_level), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text(level.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.ui_visits_count, visits, plural(visits, "визит", "визита", "визитов")), style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary)
                     }
-                    LinearProgressIndicator(progress = { (visits % 10) / 10f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    LinearProgressIndicator(progress = { levelProgress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
-                    Text(stringResource(R.string.client_profile_progress, 10 - visits % 10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (level.nextTitle != null) stringResource(R.string.client_profile_next_level, level.nextTitle, level.visitsToNext,
+                        plural(level.visitsToNext, "мойка", "мойки", "моек")) else stringResource(R.string.client_profile_max_level),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     val place = when (user.role) {
                         Role.EMPLOYEE -> {

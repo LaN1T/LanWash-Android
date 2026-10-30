@@ -173,7 +173,7 @@ private fun ServiceRow(service: Service, onBook: () -> Unit) {
         trailing = { Text((if (service.extra) "+" else "") + money(service.price), style = MaterialTheme.typography.titleMedium) })
 }
 
-/** «до 22:00 / открыто» или «с 08:00 / закрыто» вместо обрезанного «08:00–22:00». */
+/** «до 22:00 / открыто» или «до 08:00 / закрыто» вместо обрезанного «08:00–22:00». */
 private fun hoursState(hours: String, now: Long): Triple<String, Int, Boolean> {
     val match = Regex("""(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})""").find(hours)
         ?: return Triple(if (hours.contains("руглосуточно")) "24/7" else hours, R.string.ui_hours_open, true)
@@ -183,7 +183,7 @@ private fun hoursState(hours: String, now: Long): Triple<String, Int, Boolean> {
     val time = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
     val minute = time.hour * 60 + time.minute
     val isOpen = if (close > open) minute in open until close else minute >= open || minute < close
-    return if (isOpen) Triple("до $ch:$cm", R.string.ui_hours_open, true) else Triple("с $oh:$om", R.string.ui_hours_closed, false)
+    return if (isOpen) Triple("до $ch:$cm", R.string.ui_hours_open, true) else Triple("до $oh:$om", R.string.ui_hours_closed, false)
 }
 
 /** Маркер «новый отзыв» для листа отзыва. */

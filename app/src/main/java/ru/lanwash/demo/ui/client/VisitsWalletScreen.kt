@@ -322,7 +322,7 @@ private fun AppointmentSheet(
     LwSheet(onDismiss, locked = loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(relativeDayTime(appointment.startAt), style = MaterialTheme.typography.headlineSmall)
+                Text(relativeDayTime(appointment.startAt) + " · " + clientDate(appointment.startAt), style = MaterialTheme.typography.headlineSmall)
                 Text(wash?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             AppointmentBadge(appointment.status, appointment.cancelReason)

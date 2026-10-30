@@ -68,8 +68,8 @@
     <string name="client_status_done">Завершено</string>
     <string name="client_status_canceled">Отменено</string>
     <string name="client_profile_title">Профиль</string>
-    <string name="client_profile_level">Постоянный клиент</string>
-    <string name="client_profile_progress">До следующего уровня: %1$d визитов</string>
+    <string name="client_profile_next_level">До уровня «%1$s»: ещё %2$d %3$s</string>
+    <string name="client_profile_max_level">Максимальный уровень достигнут</string>
     <string name="client_personal_data">Основные данные</string>
     <string name="client_garage">Мои машины</string>
     <string name="client_garage_subtitle">Основная машина выбирается при записи</string>

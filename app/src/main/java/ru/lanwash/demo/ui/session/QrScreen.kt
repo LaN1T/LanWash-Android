@@ -1,7 +1,14 @@
 package ru.lanwash.demo.ui.session
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.MediaStore
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,23 +18,28 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.activity.compose.LocalActivity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.lanwash.demo.R
 import ru.lanwash.demo.domain.*
 import ru.lanwash.demo.ui.client.RegistrationPlate
 import ru.lanwash.demo.ui.components.*
+import java.io.File
 
 @Composable
 fun QrScreen(snapshot: AppSnapshot, appointmentId: String?, onBack: () -> Unit) {
@@ -36,6 +48,9 @@ fun QrScreen(snapshot: AppSnapshot, appointmentId: String?, onBack: () -> Unit) 
     val appointment = snapshot.appointments.find { it.id == appointmentId }
     val wash = snapshot.washes.find { it.id == appointment?.washId }
     val now = rememberAppNow()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exporting by rememberSaveable { mutableStateOf(false) }
     val bitmap by key(payload) {
         produceState<ImageBitmap?>(initialValue = null, key1 = payload) {
             value = withContext(Dispatchers.Default) {
@@ -84,8 +99,59 @@ fun QrScreen(snapshot: AppSnapshot, appointmentId: String?, onBack: () -> Unit) 
                         if (appointment.subscriptionId != null) stringResource(R.string.client_subscription_paid) else money(quote?.moneyPaid ?: appointment.moneyPaid), emphasized = true)
                 }
             }
+            bitmap?.let { image ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LwButton(stringResource(R.string.qr_share), onClick = {
+                        if (!exporting) scope.launch {
+                            exporting = true
+                            try {
+                                val uri = exportQrForSharing(context, image.asAndroidBitmap())
+                                if (uri != null) {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/png"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, context.getString(R.string.qr_share)))
+                                } else Toast.makeText(context, R.string.qr_export_error, Toast.LENGTH_SHORT).show()
+                            } finally { exporting = false }
+                        }
+                    }, Modifier.weight(1f), LwButtonStyle.SECONDARY, enabled = !exporting, icon = Icons.Rounded.Share)
+                    LwButton(stringResource(R.string.qr_download), onClick = {
+                        if (!exporting) scope.launch {
+                            exporting = true
+                            val saved = downloadQr(context, image.asAndroidBitmap())
+                            Toast.makeText(context, if (saved) R.string.qr_downloaded else R.string.qr_export_error, Toast.LENGTH_SHORT).show()
+                            exporting = false
+                        }
+                    }, Modifier.weight(1f), LwButtonStyle.SECONDARY, enabled = !exporting, icon = Icons.Rounded.FileDownload)
+                }
+            }
             LwNote(stringResource(R.string.qr_subtitle), tone = Tone.BRAND, icon = Icons.Rounded.Info)
             LwNote(stringResource(R.string.ui_brightness_note), tone = Tone.NEUTRAL, icon = Icons.Rounded.LightMode)
         }
     }
+}
+
+private suspend fun exportQrForSharing(context: Context, bitmap: Bitmap): Uri? = withContext(Dispatchers.IO) {
+    runCatching {
+        val directory = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(directory, "lanwash-qr.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    }.getOrNull()
+}
+
+private suspend fun downloadQr(context: Context, bitmap: Bitmap): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "lanwash-qr-${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Download/LanWash")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+            ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+        true
+    }.getOrDefault(false)
 }

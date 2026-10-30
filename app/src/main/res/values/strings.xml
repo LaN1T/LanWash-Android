@@ -31,6 +31,10 @@
     <string name="qr_title">QR для кассы</string>
     <string name="qr_subtitle">Покажите сотруднику при оплате. Бонусы начислятся после подтверждения визита.</string>
     <string name="qr_personal">Личный QR</string>
+    <string name="qr_share">Поделиться</string>
+    <string name="qr_download">Скачать PNG</string>
+    <string name="qr_downloaded">QR сохранён в Downloads/LanWash</string>
+    <string name="qr_export_error">Не удалось сохранить QR</string>
     <string name="cancel">Отмена</string>
     <string name="loading">Загружаем LanWash…</string>
     <string name="notifications_channel">Напоминания о визитах</string>
