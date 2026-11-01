@@ -373,9 +373,8 @@ private fun OwnerWashes(
                         }
                     }
                     if (network == null && publishedCount >= 2) {
-                        val total = 1999 + 999 * (publishedCount - 1)
-                        Text(stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
-                        LwButton(stringResource(R.string.business_network_activate, money(total)), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
+                        Text(stringResource(R.string.network_free_note), style = MaterialTheme.typography.bodyMedium)
+                        LwButton(stringResource(R.string.network_activate_free), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
                     }
                 }
             }
@@ -417,10 +416,10 @@ private fun OwnerWashes(
     if (networkSheet) {
         var name by rememberSaveable { mutableStateOf("") }
         LwSheet({ networkSheet = false }, locked = loading) {
-            LwSheetTitle(stringResource(R.string.business_network_confirm), stringResource(R.string.business_network_demo_note), Icons.Rounded.Hub)
+            LwSheetTitle(stringResource(R.string.business_network_confirm), stringResource(R.string.network_free_note), Icons.Rounded.Hub)
             LwTextField(name, { name = it.take(60) }, stringResource(R.string.business_network_name), enabled = !loading)
             LwErrorText(error)
-            LwButton(stringResource(R.string.business_network_confirm), { onActivateNetwork(name.trim()) { networkSheet = false } }, Modifier.fillMaxWidth(),
+            LwButton(stringResource(R.string.network_activate_free), { onActivateNetwork(name.trim()) { networkSheet = false } }, Modifier.fillMaxWidth(),
                 enabled = name.trim().length >= 2, loading = loading)
         }
     }

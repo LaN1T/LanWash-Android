@@ -1,8 +1,6 @@
 package ru.lanwash.demo.data.remote
 
 import android.content.Context
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.net.URLEncoder
@@ -12,9 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -22,9 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -40,9 +34,6 @@ import ru.lanwash.demo.ui.components.MediaFiles
 
 @Serializable
 private data class LoginResponse(val token: String? = null, val user: User? = null, val accounts: List<User> = emptyList())
-
-@Serializable
-private data class PaymentResponse(val id: String, val status: String, val confirmationUrl: String = "", val resultId: String? = null)
 
 /**
  * Данные client и business живут на сервере LanWash. Экраны работают с тем же [AppSnapshot], что и в demo:
@@ -65,7 +56,6 @@ class RemoteLanWashRepository @Inject constructor(
     /** Клиенты, которых кассир открыл по личному QR для визита без записи: их нет в снимке сотрудника. */
     private val clientCards = MutableStateFlow<Map<String, ClientCard>>(emptyMap())
     private val refreshLock = Mutex()
-    private val checkout = MutableSharedFlow<String>(extraBufferCapacity = 1)
     @Volatile private var token: String? = null
     @Volatile private var cached: AppSnapshot? = null
     /** Телефон и пароль, пока пользователь выбирает один из нескольких аккаунтов. */
@@ -78,10 +68,10 @@ class RemoteLanWashRepository @Inject constructor(
             users = data.users + card.flatMap { it.users }.filter { user -> data.users.none { it.id == user.id } }.distinctBy { it.id },
             bonusLots = data.bonusLots + card.flatMap { it.bonusLots }.filter { lot -> data.bonusLots.none { it.id == lot.id } }.distinctBy { it.id },
             subscriptions = data.subscriptions + card.flatMap { it.subscriptions }.filter { sub -> data.subscriptions.none { it.id == sub.id } }.distinctBy { it.id },
+            subscriptionPlans = data.subscriptionPlans + card.flatMap { it.plans }.filter { plan -> data.subscriptionPlans.none { it.id == plan.id } }.distinctBy { it.id },
             appointments = data.appointments + card.flatMap { it.appointments }.filter { booking -> data.appointments.none { it.id == booking.id } }.distinctBy { it.id })
     }
 
-    override val checkoutUrls: Flow<String> = checkout
     override val submittedApplicationIds: Flow<Set<String>> = settings.submittedApplicationIds
     override val favoriteWashIds: Flow<Set<String>> = settings.favoriteWashIds
 
@@ -384,40 +374,13 @@ class RemoteLanWashRepository @Inject constructor(
         return call { api.post("/v1/receipts", body { put("washId", washId); put("amount", amount); photo?.let { put("photoMediaId", it) } }) }
     }
 
-    override suspend fun purchaseSubscription(planId: String): Subscription {
-        val id = pay(body { put("kind", "subscription"); put("planId", planId) })
-        return state.value.subscriptions.find { it.id == id } ?: error("Абонемент оплачен и появится в кошельке через минуту")
-    }
+    override suspend fun activateSubscription(clientId: String, planId: String, requestId: String, paymentChannel: PaymentChannel): Subscription =
+        call { api.post("/v1/subscriptions/activate", body {
+            put("clientId", clientId); put("planId", planId); put("requestId", requestId); put("paymentChannel", paymentChannel.name)
+        }) }
 
-    override suspend fun activateNetwork(name: String): WashNetwork {
-        val id = pay(body { put("kind", "network"); put("networkName", name) })
-        return state.value.networks.find { it.id == id } ?: error("Оплата прошла, сеть подключится через минуту")
-    }
-
-    /**
-     * Оплата: сервер создаёт платёж, приложение открывает страницу оплаты (ЮKassa или тестовый шлюз),
-     * а после возвращения пользователя спрашивает статус. Возвращает id выданного абонемента или сети.
-     */
-    private suspend fun pay(request: JsonObject): String {
-        val payment = api.json.decodeFromString<PaymentResponse>(api.post("/v1/payments", request))
-        checkout.emit(payment.confirmationUrl)
-        val lifecycle = ProcessLifecycleOwner.get().lifecycle
-        // Страница оплаты закрывает приложение; ждём, пока пользователь вернётся.
-        withTimeoutOrNull(30_000) { lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.STARTED) } }
-        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
-        repeat(6) { attempt ->
-            val status = api.json.decodeFromString<PaymentResponse>(api.get("/v1/payments/${payment.id}"))
-            when (status.status) {
-                "succeeded" -> {
-                    refreshQuietly()
-                    return status.resultId ?: error("Оплата прошла. Данные обновятся через минуту")
-                }
-                "canceled" -> throw ApiException(402, "Оплата отменена")
-            }
-            if (attempt < 5) delay(1_500)
-        }
-        throw ApiException(408, "Оплата ещё не подтверждена. Если деньги списались, покупка появится в течение пары минут")
-    }
+    override suspend fun activateNetwork(name: String): WashNetwork =
+        call { api.post("/v1/networks/activate", body { put("name", name) }) }
 
     override suspend fun useSubscription(appointmentId: String, subscriptionId: String): Appointment =
         call { api.post("/v1/appointments/$appointmentId/subscription", body { put("subscriptionId", subscriptionId) }) }

@@ -22,7 +22,8 @@ import ru.lanwash.demo.ui.theme.extendedColors
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WalkInSheet(snapshot: AppSnapshot, clientId: String, loading: Boolean, error: String?, onDismiss: () -> Unit,
-    onConfirm: (serviceIds: List<String>, bonusSpend: Int, channel: PaymentChannel, subscriptionId: String?) -> Unit) {
+    onConfirm: (serviceIds: List<String>, bonusSpend: Int, channel: PaymentChannel, subscriptionId: String?) -> Unit,
+    onActivateSubscription: (planId: String, channel: PaymentChannel) -> Unit = { _, _ -> }) {
     val user = snapshot.currentUser ?: return
     val wash = snapshot.washes.find { it.id == user.washId } ?: return
     val client = snapshot.users.find { it.id == clientId } ?: return
@@ -44,6 +45,8 @@ fun WalkInSheet(snapshot: AppSnapshot, clientId: String, loading: Boolean, error
     val bySubscription = useSubscription && subscriptionFits
     val bonusSpend = if (spend && !bySubscription) maxSpend else 0
     val cashback = if (bySubscription) 0 else BonusEngine.cashback(total, bonusSpend, rules)
+    val plans = snapshot.subscriptionPlans.filter { it.ownerId == wash.ownerId && it.active }
+    var planId by rememberSaveable { mutableStateOf(plans.firstOrNull()?.id.orEmpty()) }
     LwSheet(onDismiss, locked = loading) {
         LwSheetTitle(stringResource(R.string.walkin_title), stringResource(R.string.walkin_body, client.name, bonuses(available)), Icons.Rounded.PersonPin)
         Text(stringResource(R.string.walkin_services), style = MaterialTheme.typography.titleSmall)
@@ -87,6 +90,19 @@ fun WalkInSheet(snapshot: AppSnapshot, clientId: String, loading: Boolean, error
         LwButton(if (bySubscription) stringResource(R.string.walkin_confirm_subscription) else stringResource(R.string.walkin_confirm, money(total - bonusSpend)),
             { onConfirm(selected.map { it.id }, bonusSpend, channel, subscription?.id?.takeIf { bySubscription }) }, Modifier.fillMaxWidth(),
             enabled = baseId != null && total > 0, loading = loading, height = 58.dp)
+        if (plans.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(stringResource(R.string.subscription_sell), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                plans.forEach { plan ->
+                    LwChip(plan.title + " · " + money(plan.price), plan.id == planId, { planId = plan.id }, enabled = !loading)
+                }
+            }
+            val plan = plans.find { it.id == planId }
+            LwButton(stringResource(R.string.subscription_sell_received, money(plan?.price ?: 0)),
+                { if (plan != null) onActivateSubscription(plan.id, channel) }, Modifier.fillMaxWidth(),
+                LwButtonStyle.SECONDARY, enabled = plan != null && !loading, height = 50.dp)
+        }
         LwButton(stringResource(R.string.business_cancel), onDismiss, Modifier.fillMaxWidth(), LwButtonStyle.GHOST, enabled = !loading)
     }
 }

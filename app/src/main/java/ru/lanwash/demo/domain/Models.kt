@@ -296,6 +296,7 @@ data class ClientCard(
     val bonusLots: List<BonusLot> = emptyList(),
     val subscriptions: List<Subscription> = emptyList(),
     val appointments: List<Appointment> = emptyList(),
+    val plans: List<SubscriptionPlan> = emptyList(),
 )
 
 @Serializable

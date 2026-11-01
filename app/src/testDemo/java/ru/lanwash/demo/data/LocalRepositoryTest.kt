@@ -751,7 +751,7 @@ class LocalRepositoryTest {
         assertTrue(runCatching { repo.addService("arbat", "Полировка", "", 600, 25, false) }.isFailure)
     }
 
-    @Test fun activateNetworkComputesPriceAndRejectsInvalidCalls() = runBlocking {
+    @Test fun activateNetworkIsFreeAndRejectsInvalidCalls() = runBlocking {
         repo.signInDemo(Role.CLIENT)
         assertTrue(runCatching { repo.activateNetwork("Чистый город") }.isFailure)
         repo.signInDemo(Role.OWNER)
@@ -759,7 +759,7 @@ class LocalRepositoryTest {
         assertEquals("owner", network.ownerId)
         assertEquals("Чистый город", network.name)
         assertEquals(2, network.washCount)
-        assertEquals(1999 + 999, network.price)
+        assertEquals(0, network.price)
         assertTrue(network.active)
         assertEquals(network, data().networks.single())
         assertTrue(runCatching { repo.activateNetwork("Другая сеть") }.isFailure)
@@ -799,5 +799,21 @@ class LocalRepositoryTest {
         val bought = repo.purchaseSubscription(plan.id)
         assertEquals(5, bought.totalVisits)
         assertEquals(1_600, bought.maxVisitTotal)
+    }
+
+    @Test fun cashierSellsSubscriptionAtWashOnce() = runBlocking {
+        val plan = data().subscriptionPlans.single { it.ownerId == "owner" && it.active }
+        repo.signInDemo(Role.EMPLOYEE)
+        val requestId = "subscription-manual-sale"
+        val sold = repo.activateSubscription("client", plan.id, requestId, PaymentChannel.CASH)
+        val repeated = repo.activateSubscription("client", plan.id, requestId, PaymentChannel.CASH)
+        assertEquals(sold, repeated)
+        assertEquals(1, data().subscriptions.count { it.id == requestId })
+        val operation = data().operations.single { it.id == "payment:$requestId" }
+        assertEquals(plan.price, operation.amount)
+        assertEquals("employee", operation.actorUserId)
+        assertEquals(PaymentChannel.CASH, operation.paymentChannel)
+        repo.signInDemo(Role.CLIENT)
+        assertTrue(runCatching { repo.activateSubscription("client", plan.id, "subscription-not-allowed", PaymentChannel.CASH) }.isFailure)
     }
 }

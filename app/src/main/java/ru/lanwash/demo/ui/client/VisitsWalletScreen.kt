@@ -452,8 +452,12 @@ fun WalletScreen(
                     }
                     Text(money(plan.price), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 }
-                LwButton(stringResource(R.string.client_subscription_buy), { buyPlanId = plan.id }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
-                    enabled = !loading)
+                if (ru.lanwash.demo.BuildConfig.DEMO) {
+                    LwButton(stringResource(R.string.client_subscription_buy), { buyPlanId = plan.id }, Modifier.fillMaxWidth(), LwButtonStyle.SECONDARY, height = 48.dp,
+                        enabled = !loading)
+                } else {
+                    LwNote(stringResource(R.string.subscription_buy_at_wash), tone = Tone.NEUTRAL, icon = Icons.Rounded.CardMembership)
+                }
             }
         }
         item { LwSectionTitle(stringResource(R.string.ui_operations), action = if (operations.size > 4) stringResource(R.string.ui_all) else null, onAction = { operationsSheet = true }) }

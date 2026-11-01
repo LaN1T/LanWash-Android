@@ -2,8 +2,8 @@ package ru.lanwash.demo.ui
 
 import android.Manifest
 import android.app.Activity
-import android.net.Uri
 import android.os.Build
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +43,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.browser.customtabs.CustomTabsIntent
 import android.content.Intent
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -95,13 +94,6 @@ fun LanWashApp(vm: AppViewModel = hiltViewModel()) {
                 vm.refresh()
                 delay(30_000)
             }
-        }
-    }
-    val checkoutContext = LocalContext.current
-    LaunchedEffect(vm) {
-        vm.checkoutUrls.collect { url ->
-            runCatching { CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(checkoutContext, Uri.parse(url)) }
-                .onFailure { checkoutContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
     }
     LanWashTheme(state.themeMode) {
@@ -464,11 +456,17 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         }
     }
     walkInClientId?.let { clientId ->
-        WalkInSheet(state, clientId, loading, error, onDismiss = { walkInClientId = null }) { services, spend, channel, subscriptionId ->
-            vm.action(onSuccess = { walkInClientId = null; nav.tab("employee"); notify(context.getString(R.string.walkin_done)) }) {
-                completeWalkIn(clientId, services, spend, channel, subscriptionId)
-            }
-        }
+        WalkInSheet(state, clientId, loading, error, onDismiss = { walkInClientId = null },
+            onConfirm = { services, spend, channel, subscriptionId ->
+                vm.action(onSuccess = { walkInClientId = null; nav.tab("employee"); notify(context.getString(R.string.walkin_done)) }) {
+                    completeWalkIn(clientId, services, spend, channel, subscriptionId)
+                }
+            },
+            onActivateSubscription = { planId, channel ->
+                vm.action(onSuccess = { walkInClientId = null; nav.tab("employee"); notify(context.getString(R.string.ui_payment_done)) }) {
+                    activateSubscription(clientId, planId, "subscription-${java.util.UUID.randomUUID()}", channel)
+                }
+            })
     }
     val scanned = state.appointments.find { it.id == scannedAppointmentId }
     if (scanned != null) PaymentConfirmation(state, scanned, { scannedAppointmentId = null }, loading, error,

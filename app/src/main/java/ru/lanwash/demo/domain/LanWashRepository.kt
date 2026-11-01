@@ -1,14 +1,11 @@
 package ru.lanwash.demo.domain
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 
 interface LanWashRepository {
     val snapshot: Flow<AppSnapshot>
     /** Заново загрузить данные (client и business — с сервера). В demo данные всегда на устройстве. */
     suspend fun refresh() {}
-    /** Страницы оплаты, которые нужно открыть пользователю (client и business). */
-    val checkoutUrls: Flow<String> get() = emptyFlow()
     suspend fun signInDemo(role: Role)
     /** Отзывы мойки, новые сверху. */
     suspend fun reviews(washId: String): List<Review>
@@ -62,7 +59,9 @@ interface LanWashRepository {
     suspend fun resolveComplaint(id: String)
     suspend fun decideReceipt(id: String, approve: Boolean)
     suspend fun submitReceipt(washId: String, amount: Int, photoPath: String? = null): ReceiptClaim
-    suspend fun purchaseSubscription(planId: String): Subscription
+    /** Demo-покупка без сервера. В production абонемент выдаёт кассир после оплаты на месте. */
+    suspend fun purchaseSubscription(planId: String): Subscription = error("Покупка абонемента доступна на мойке")
+    suspend fun activateSubscription(clientId: String, planId: String, requestId: String, paymentChannel: PaymentChannel): Subscription
     /** An empty subscriptionId switches the appointment back to payment at the wash. */
     suspend fun useSubscription(appointmentId: String, subscriptionId: String): Appointment
     suspend fun activateNetwork(name: String): WashNetwork

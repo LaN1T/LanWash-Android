@@ -148,4 +148,9 @@
     <string name="client_business_title">Для бизнеса</string>
     <string name="client_business_subtitle">Владеете мойкой? Подайте заявку на подключение к сети LanWash.</string>
     <string name="auth_pick_account">Войти как</string>
+    <string name="subscription_sell">Выдать абонемент</string>
+    <string name="subscription_sell_received">Оплата %1$s получена · выдать</string>
+    <string name="subscription_buy_at_wash">Купить на мойке по личному QR</string>
+    <string name="network_activate_free">Подключить бесплатно</string>
+    <string name="network_free_note">Общие бонусы и абонементы для всех моек сети. Подключение бесплатно.</string>
 </resources>

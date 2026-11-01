@@ -485,7 +485,7 @@ class LocalLanWashRepository @Inject constructor(
         require(data.networks.none { it.ownerId == ownerId && it.active }) { "Сеть уже активна" }
         val washCount = data.washes.count { it.ownerId == ownerId && it.published }
         require(washCount >= 2) { "Для сети нужны хотя бы две мойки" }
-        val network = WashNetwork(newId("network"), ownerId, name.trim(), 1999 + 999 * (washCount - 1), washCount, clock.now())
+        val network = WashNetwork(newId("network"), ownerId, name.trim(), 0, washCount, clock.now())
         data.copy(networks = data.networks + network) to network
     }
 
@@ -606,6 +606,24 @@ class LocalLanWashRepository @Inject constructor(
         require(photoPath == null || File(photoPath).isFile) { "Фотография недоступна. Выберите её ещё раз" }
         val claim = ReceiptClaim(newId("receipt"), user.id, washId, amount, clock.now(), photoPath = photoPath)
         data.copy(receiptClaims = data.receiptClaims + claim) to claim
+    }
+
+    override suspend fun activateSubscription(clientId: String, planId: String, requestId: String, paymentChannel: PaymentChannel): Subscription = mutate { data, user ->
+        requireRole(user, Role.EMPLOYEE)
+        val wash = requireWash(data, user.washId.orEmpty())
+        requireCashier(data, user, wash.id)
+        val plan = data.subscriptionPlans.find { it.id == planId && it.ownerId == wash.ownerId && it.active } ?: error("Абонемент в этой сети пока не продаётся")
+        require(data.users.any { it.id == clientId && it.role == Role.CLIENT }) { "Клиент не найден" }
+        data.subscriptions.find { it.id == requestId }?.let { existing ->
+            require(existing.userId == clientId && existing.planId == planId) { "Идентификатор продажи уже использован" }
+            return@mutate data to existing
+        }
+        val now = clock.now()
+        val subscription = Subscription(requestId, clientId, plan.ownerId, plan.title, plan.visits,
+            now + plan.validityDays * BonusEngine.DAY_MILLIS, plan.id, plan.visits, plan.maxVisitTotal)
+        val operation = WalletOperation("payment:$requestId", clientId, plan.ownerId, OperationType.PAYMENT, plan.price,
+            now, "Покупка абонемента · ${plan.title}", requestId, wash.id, user.id, paymentChannel)
+        data.copy(subscriptions = data.subscriptions + subscription, operations = data.operations + operation) to subscription
     }
 
     override suspend fun purchaseSubscription(planId: String): Subscription = mutate { data, user ->
