@@ -98,7 +98,9 @@
     <string name="admin_point_hint">Точка на карте: нажмите на карту, чтобы перенести</string>
 
     <!-- Регистрация -->
-    <string name="auth_consent">Принимаю %1$s и даю согласие на обработку персональных данных по %2$s</string>
+    <string name="auth_consent">Даю согласие на обработку персональных данных по %1$s</string>
+    <string name="auth_consent_document">документом о согласии на обработку</string>
+    <string name="auth_terms_accept">Принимаю %1$s</string>
     <string name="auth_consent_terms">пользовательское соглашение</string>
     <string name="auth_consent_privacy">политике конфиденциальности</string>
     <string name="auth_register_as_client">Зарегистрироваться клиентом</string>

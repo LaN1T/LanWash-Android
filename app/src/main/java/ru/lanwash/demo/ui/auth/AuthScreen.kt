@@ -62,6 +62,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var consent by rememberSaveable { mutableStateOf(false) }
+    var termsAccepted by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = register) { register = false }
     val missing = buildList {
         if (register && name.trim().isEmpty()) add(stringResource(R.string.ui_missing_name))
@@ -70,6 +71,7 @@ fun AuthScreen(
         else if (register && !isValidPassword(password)) add(stringResource(R.string.ui_missing_strong_password))
         if (register && password.isNotBlank() && password != repeat) add(stringResource(R.string.ui_missing_repeat))
         if (register && !consent) add(stringResource(R.string.ui_missing_consent))
+        if (register && !termsAccepted) add(stringResource(R.string.ui_missing_consent))
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
         Hero(register)
@@ -95,6 +97,11 @@ fun AuthScreen(
                             .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(consent, onCheckedChange = null, enabled = !loading, modifier = Modifier.padding(12.dp))
                             ConsentText()
+                        }
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).toggleable(termsAccepted, enabled = !loading, role = ControlRole.Checkbox) { termsAccepted = it }
+                            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(termsAccepted, onCheckedChange = null, enabled = !loading, modifier = Modifier.padding(12.dp))
+                            TermsText()
                         }
                     }
                 }
@@ -148,12 +155,26 @@ fun AuthScreen(
     }
 }
 
-/** Согласие со ссылками на соглашение и политику на lanwash.ru: при подключении оплаты документы должны быть доступны прямо из регистрации. */
 @Composable
 private fun ConsentText() {
-    val terms = stringResource(R.string.auth_consent_terms)
-    val privacy = stringResource(R.string.auth_consent_privacy)
+    val document = stringResource(R.string.auth_consent_document)
     val template = stringResource(R.string.auth_consent, "\u0001", "\u0002")
+    val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    val text = buildAnnotatedString {
+        val (before, rest) = template.split("\u0001", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val (middle, after) = rest.split("\u0002", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        append(before)
+        withLink(LinkAnnotation.Url("https://lanwash.ru/consent.html", link)) { append(document) }
+        append(middle)
+        append(after)
+    }
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun TermsText() {
+    val terms = stringResource(R.string.auth_consent_terms)
+    val template = stringResource(R.string.auth_terms_accept, "\u0001", "\u0002")
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
     val text = buildAnnotatedString {
         val (before, rest) = template.split("\u0001", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
@@ -161,7 +182,6 @@ private fun ConsentText() {
         append(before)
         withLink(LinkAnnotation.Url("https://lanwash.ru/terms.html", link)) { append(terms) }
         append(middle)
-        withLink(LinkAnnotation.Url("https://lanwash.ru/privacy.html", link)) { append(privacy) }
         append(after)
     }
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
