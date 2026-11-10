@@ -1,7 +1,6 @@
 # LanWash · Android
 
-Нативное приложение на Kotlin для Android 8.0+: поиск автомоек, онлайн-запись и бонусы. Демо-сборка хранит данные на устройстве; «LanWash» и «LanWash Бизнес» работают через сервер [LanWash-Backend](https://github.com/mixelka75/LanWash-Backend). Карта — Яндекс MapKit.
-Отдельный репозиторий: исходный Flutter-проект не используется и не изменяется.
+Нативное приложение на Kotlin для Android 8.0+: поиск автомоек, онлайн-запись и бонусы. Демо-сборка хранит данные на устройстве; «LanWash» и «LanWash Бизнес» работают через сервер [LanWash-Backend](https://github.com/LaN1T/LanWash-Backend). Карта — Яндекс MapKit.
 
 ## Запуск
 
@@ -71,8 +70,9 @@ LANWASH_KEY_ALIAS=upload ./gradlew bundleClientRelease bundleBusinessRelease    
 | Workflow | Когда | Что делает |
 | --- | --- | --- |
 | `.github/workflows/pr.yml` | pull request | `./scripts/check.sh`: сборка demo, client и business, unit-тесты, Lint, проверка, что в client нет CAMERA. Без секретов и публикации |
-| `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z` | проверки → demo APK (артефакт `lanwash-demo-apk`) → подписанные APK и AAB client и business (`lanwash-client-release`, `lanwash-business-release`) → публикация обоих AAB в RuStore |
+| `.github/workflows/release.yml` | push в `main`, тег `vX.Y.Z`, ручной запуск | проверки → подписанные APK и AAB client и business (`lanwash-client-release`, `lanwash-business-release`) → публикация обоих AAB в RuStore; demo APK (`lanwash-demo-apk`) собирается только для тега или ручного запуска |
 
+- Все артефакты Release хранятся 7 дней, чтобы не расходовать лимит Actions Storage на старые сборки.
 - JDK 21 (Temurin), Android SDK `platforms;android-35` и `build-tools;35.0.0`, кэш Gradle — `gradle/actions/setup-gradle`.
 - `versionCode` = номер запуска workflow + 100; `versionName` — из тега `v1.3.0` или из `app/build.gradle.kts`.
 - Публикация — `scripts/rustore-publish.sh`: токен → черновик → AAB → модерация. Без секретов RuStore или подписи шаг пропускается с предупреждением.

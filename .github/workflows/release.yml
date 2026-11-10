@@ -1,5 +1,5 @@
-# Push в main (или тег vX.Y.Z): проверки → demo APK → подписанные APK и AAB «LanWash» (client) и «LanWash Бизнес» (business)
-# → публикация обоих в RuStore. Секреты перечислены в README, раздел «CI/CD».
+# Push в main, тег vX.Y.Z или ручной запуск: проверки → подписанные APK и AAB «LanWash» (client) и «LanWash Бизнес» (business)
+# → публикация обоих в RuStore. Demo APK собирается только для тега или ручного запуска. Секреты перечислены в README, раздел «CI/CD».
 # Без секретов подписи, адреса API или RuStore шаги пропускаются с предупреждением, сборка не падает.
 name: Release
 
@@ -96,7 +96,9 @@ jobs:
           [[ -z "$MAPKIT_API_KEY" ]] && echo "::warning::MAPKIT_API_KEY не задан — карта в сборке будет заменена списком моек."
           version=(-PversionCode="$VERSION_CODE" -PversionName="$VERSION_NAME")
           # demo — версия для защиты с данными на устройстве (ru.lanwash.demo), сервер ей не нужен.
-          ./gradlew "${version[@]}" :app:assembleDemoDebug
+          if [[ "$GITHUB_REF_TYPE" == "tag" || "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            ./gradlew "${version[@]}" :app:assembleDemoDebug
+          fi
           [[ "$API_READY" == "true" ]] || exit 0
           # APK подписывается ключом приложения sign_v1, AAB для RuStore — ключом загрузки upload. Ключи общие для обоих приложений.
           LANWASH_KEY_ALIAS=sign_v1 ./gradlew "${version[@]}" :app:assembleClientRelease :app:assembleBusinessRelease
@@ -107,9 +109,11 @@ jobs:
         run: rm -f "$RUNNER_TEMP/lanwash-release.jks"
 
       - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         with:
           name: lanwash-demo-apk
           path: app/build/outputs/apk/demo/debug/*.apk
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.api.outputs.ready == 'true'
         with:
@@ -117,6 +121,7 @@ jobs:
           path: |
             app/build/outputs/apk/client/release/*.apk
             app/build/outputs/bundle/clientRelease/*.aab
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.api.outputs.ready == 'true'
         with:
@@ -124,6 +129,7 @@ jobs:
           path: |
             app/build/outputs/apk/business/release/*.apk
             app/build/outputs/bundle/businessRelease/*.aab
+          retention-days: 7
 
   publish:
     needs: build
