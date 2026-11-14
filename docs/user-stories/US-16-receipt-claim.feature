@@ -6,9 +6,9 @@
   INVEST: Независима от записи; проверка чека — US-21.
   Потоки: UF-16.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:477 сумма 1–100 000 ₽, мойка опубликована
-    • data/LocalLanWashRepository.kt:478 фото должно быть доступно
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: сумма 1–100 000 ₽, мойка опубликована
+    • сервер: фото должно быть доступно
 
   @happy-path
   Сценарий: Отправка чека

@@ -6,12 +6,12 @@
   INVEST: Независима: только экран входа и репозиторий. Ценность: без аккаунта нельзя записаться. Проверяема сценариями ниже.
   Потоки: UF-1.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:148 имя 2–60 символов
-    • data/LocalLanWashRepository.kt:149 телефон +7 и 10 цифр (domain/Validation.kt:11)
-    • data/LocalLanWashRepository.kt:150 пароль 8–128, ≥3 типа символов (domain/Validation.kt:24)
-    • data/LocalLanWashRepository.kt:153 один клиентский аккаунт на номер
-    • ui/auth/AuthScreen.kt:76 регистрация есть только в «LanWash» и демо (Edition.registration)
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: имя 2–60 символов
+    • сервер: телефон +7 и 10 цифр (domain/Validation.kt:11)
+    • сервер: пароль 8–128, ≥3 типа символов (domain/Validation.kt:24)
+    • сервер: один клиентский аккаунт на номер
+    • ui/auth/AuthScreen.kt:76 регистрация есть только в «LanWash» (Edition.registration)
 
   @happy-path
   Сценарий: Успешная регистрация

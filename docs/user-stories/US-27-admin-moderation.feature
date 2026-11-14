@@ -6,11 +6,11 @@
   INVEST: Независима от клиентских историй; правила проверяемы юнит-тестами.
   Потоки: UF-27.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:323 решение — один раз
-    • data/LocalLanWashRepository.kt:325 при отклонении нужна причина
-    • data/LocalLanWashRepository.kt:329 при одобрении нужна точка на карте
-    • data/LocalLanWashRepository.kt:332 владелец с этим телефоном уже есть — нельзя
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: решение — один раз
+    • сервер: при отклонении нужна причина
+    • сервер: при одобрении нужна точка на карте
+    • сервер: владелец с этим телефоном уже есть — нельзя
     • ui/business/AdminScreens.kt:176 без ключа MapKit заявку можно только отклонить
 
   @happy-path

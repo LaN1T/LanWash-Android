@@ -54,7 +54,7 @@
     <string name="business_scan_customer">Сканировать QR клиента</string>
     <string name="business_confirm_payment">Принять оплату</string>
     <string name="business_payment_confirmation_note">После подтверждения запись завершится, бонусы будут начислены один раз.</string>
-    <string name="business_receipt_review_note">Демо-заявки содержат сумму и данные клиента. Подтверждение начислит кешбэк по правилам сети.</string>
+    <string name="business_receipt_review_note">Заявка содержит сумму и данные клиента. Подтверждение начислит кешбэк по правилам сети.</string>
     <string name="business_no_receipts">Заявок по чекам пока нет</string>
     <string name="business_approve_receipt">Начислить бонусы</string>
     <string name="business_receipt_approved">Бонусы начислены</string>
@@ -115,7 +115,7 @@
     <string name="business_apply_logo_change">Заменить логотип</string>
     <string name="business_apply_photos">Фото мойки для модерации</string>
     <string name="business_apply_photo_remove">Убрать фото</string>
-    <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон, пароль — демонстрационный.</string>
+    <string name="business_apply_note">После одобрения будет создан аккаунт владельца: логин — указанный телефон. Временный пароль можно один раз получить в этой заявке на этом телефоне в течение 7 дней.</string>
     <string name="business_apply_submit">Отправить заявку</string>
     <string name="business_apply_pin_preview">Так будет выглядеть пин на карте</string>
     <string name="business_apply_service_description">Описание (необязательно)</string>
@@ -147,7 +147,7 @@
     <string name="business_network_activate">Оформить сеть · %1$s</string>
     <string name="business_network_name">Название сети</string>
     <string name="business_network_confirm">Оформить сеть</string>
-    <string name="business_network_demo_note">Демо: оплата моделируется, сеть активируется сразу</string>
+    <string name="business_network_payment_note">Оплата картой на защищённой странице ЮKassa. Сеть подключится сразу после оплаты.</string>
     <string name="business_network_active">Сеть «%1$s» · %2$d моек</string>
     <string name="business_network_active_subtitle">Сеть «%1$s»</string>
     <string name="cover_crop_title">Кадрирование шапки</string>

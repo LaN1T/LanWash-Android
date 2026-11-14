@@ -1,6 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Сканер QR у кассира (src/scanner). Фото чека выбирается системным пикером и камеры не требует. -->
+    <!-- Сканер QR у кассира. Фото чека выбирается системным пикером и камеры не требует. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <application />
 </manifest>

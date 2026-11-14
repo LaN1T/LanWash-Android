@@ -3,10 +3,11 @@
 
 Каждая история — одна запись в STORIES. Генератор docs/tools/build_docs.py собирает из неё
 docs/user-stories/US-<n>-<slug>.feature, docs/user-flows/UF-<n>.<m>-<slug>.puml (+ .png),
-docs/TRACEABILITY.md. Правила и тексты взяты из кода; ссылки — «файл:строка» от app/src/main/java/ru/lanwash/demo/.
+docs/TRACEABILITY.md. Правила и тексты взяты из кода; ссылки — «файл:строка» от app/src/main/java/ru/lanwash/.
+Правила, которые проверяет сервер LanWash, помечены «сервер:» — их код в LanWash-Backend.
 """
 
-REPO = "data/LocalLanWashRepository.kt"
+REPO = "data/remote/RemoteLanWashRepository.kt"
 
 STORIES = [
     # ------------------------------------------------------------------ Вход
@@ -14,11 +15,11 @@ STORIES = [
          role="новый пользователь", want="создать аккаунт по номеру телефона и паролю",
          value="записываться на мойку и копить бонусы",
          invest="Независима: только экран входа и репозиторий. Ценность: без аккаунта нельзя записаться. Проверяема сценариями ниже.",
-         screens=["ui/auth/AuthScreen.kt:45 AuthScreen", f"{REPO}:147 register"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:148 имя 2–60 символов", f"{REPO}:149 телефон +7 и 10 цифр (domain/Validation.kt:11)",
-                f"{REPO}:150 пароль 8–128, ≥3 типа символов (domain/Validation.kt:24)", f"{REPO}:153 один клиентский аккаунт на номер",
-                "ui/auth/AuthScreen.kt:76 регистрация есть только в «LanWash» и демо (Edition.registration)"],
+         screens=["ui/auth/AuthScreen.kt:48 AuthScreen", f"{REPO}:281 register"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: имя 2–60 символов", "сервер: телефон +7 и 10 цифр (domain/Validation.kt:11)",
+                "сервер: пароль 8–128, ≥3 типа символов (domain/Validation.kt:24)", "сервер: один клиентский аккаунт на номер",
+                "ui/auth/AuthScreen.kt:76 регистрация есть только в «LanWash» (Edition.registration)"],
          scenarios=[
              ("Успешная регистрация", """
     Дано открыт экран входа на вкладке «Зарегистрироваться»
@@ -90,9 +91,9 @@ stop
          role="пользователь с аккаунтом", want="войти по номеру телефона и паролю",
          value="вернуться к своим записям, бонусам или кабинету",
          invest="Независима от регистрации: аккаунт может создать владелец или администратор. Малая: один экран и выбор аккаунта.",
-         screens=["ui/auth/AuthScreen.kt:45 AuthScreen", "ui/LanWashApp.kt:171 AccountPickerSheet", f"{REPO}:118 signIn", f"{REPO}:138 signInAs"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:130 неверная пара телефон/пароль", f"{REPO}:564 отключённый сотрудник не входит",
+         screens=["ui/auth/AuthScreen.kt:48 AuthScreen", "ui/LanWashApp.kt:168 AccountPickerSheet", f"{REPO}:254 signIn", f"{REPO}:266 signInAs"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: неверная пара телефон/пароль", "сервер: отключённый сотрудник не входит",
                 "ui/AppViewModel.kt:34 выбор аккаунта — только роли этого приложения (Edition.allowed)",
                 "ui/AppViewModel.kt:51 аккаунт роли, которой нет в приложении, выходит с ошибкой",
                 "data/SessionCipher.kt — сессия шифруется ключом Android Keystore"],
@@ -160,45 +161,6 @@ endif
 stop
 """)]),
 
-    dict(n=3, slug="demo-sign-in", title="Демо-вход для защиты (только demo-сборка)",
-         role="докладчик на защите", want="войти любой из четырёх ролей одной кнопкой",
-         value="показать весь цикл клиент → кассир → владелец → администратор без паролей",
-         invest="Независима: отдельная сборка demo. Малая: четыре кнопки.",
-         screens=["ui/auth/AuthScreen.kt:106 блок демо-входа (BuildConfig.DEMO)", f"{REPO}:108 signInDemo", "app/src/demo/.../DemoSeedData.kt"],
-         checks="UI вручную (demo, client, business)",
-         rules=["app/build.gradle.kts — BuildConfig.DEMO = true только у demo", "app/src/demo/.../DemoData.kt — встроенные аккаунты"],
-         scenarios=[
-             ("Вход демо-клиентом", """
-    Дано установлена сборка «LanWash Demo»
-    Когда пользователь нажимает плитку «Клиент» в блоке «Попробовать демо»
-    То выполняется вход демо-клиентом «Евгений»
-    И открывается вкладка «Мойки» с демо-мойками"""),
-             ("В приложениях из RuStore демо-входа нет", """
-    Дано установлено приложение «LanWash» или «LanWash Бизнес»
-    Когда пользователь открывает экран входа
-    То блока «Попробовать демо» нет
-    И в «LanWash» доступны вход и регистрация, в «LanWash Бизнес» — вход и «Подключить мойку»"""),
-         ],
-         flows=[("demo-sign-in", """
-|Пользователь|
-start
-:Открывает экран входа;
-|Система|
-if (Сборка demo?) then (нет)
-  :Показать вход и регистрацию (LanWash)\\nили вход и «Подключить мойку» (Бизнес);
-  stop
-else (да)
-  :Показать четыре плитки ролей;
-endif
-|Пользователь|
-:Нажимает плитку роли;
-|Система|
-:Войти первым встроенным\\nаккаунтом этой роли;
-:Открыть стартовый экран роли;
-stop
-""")]),
-
-    # ------------------------------------------------------------------ Поиск мойки
     dict(n=4, slug="map-geolocation", title="Мойки на карте и геолокация",
          role="клиент", want="видеть мойки на карте и своё местоположение",
          value="выбрать ближайшую мойку",
@@ -327,7 +289,7 @@ stop
          role="клиент", want="посмотреть часы работы, свободные посты, услуги с ценами и мои бонусы в этой сети",
          value="решить, записываться ли сюда",
          invest="Независима: только чтение. Оценима: один экран.",
-         screens=["ui/map/WashScreen.kt:34 WashScreen", "ui/map/WashScreen.kt:166 hoursState"],
+         screens=["ui/map/WashScreen.kt:34 WashScreen", "ui/map/WashScreen.kt:177 hoursState"],
          checks="UI вручную",
          rules=["ui/map/WashScreen.kt:166 «до 22:00 · открыто» / «с 08:00 · закрыто» / «24/7»",
                 "domain/Models.kt:277 доступные бонусы — баланс минус резервы под записи"],
@@ -377,9 +339,9 @@ stop
          role="клиент", want="прочитать отзывы гостей с оценками",
          value="доверять выбору мойки",
          invest="Независима: только чтение. Малая: один блок. Формы «Оставить отзыв» в коде нет — в историю не входит.",
-         screens=["ui/map/Reviews.kt:58 rememberReviews", "ui/map/Reviews.kt:72 ReviewsSection", f"{REPO}:103 reviews"],
-         checks="Юнит (DemoReviewsTest, LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:105 новые отзывы сверху", "ui/map/Reviews.kt — 3 отзыва, «Все N», «ещё» после 4 строк"],
+         screens=["ui/map/Reviews.kt:59 rememberReviews", "ui/map/Reviews.kt:74 ReviewsSection", f"{REPO}:294 reviews"],
+         checks="Тесты сервера, UI вручную",
+         rules=["сервер: новые отзывы сверху", "ui/map/Reviews.kt — 3 отзыва, «Все N», «ещё» после 4 строк"],
          scenarios=[
              ("Список отзывов", """
     Дано у мойки «Чистый город · Арбат» 4 отзыва
@@ -470,7 +432,7 @@ stop
          checks="Юнит (BookingAvailabilityTest), UI вручную",
          rules=["domain/BookingAvailability.kt:31 слоты каждый час с 08:00, окончание не позже 22:00",
                 "domain/BookingAvailability.kt:7 пост свободен, если нет пересекающейся неотменённой записи",
-                f"{REPO}:190 ровно одна основная услуга", f"{REPO}:195 занятое время не принимается"],
+                "сервер: ровно одна основная услуга", "сервер: занятое время не принимается"],
          scenarios=[
              ("Выбор свободного слота", """
     Дано клиент открыл запись на «Чистый город · Арбат»
@@ -527,13 +489,13 @@ stop
          role="клиент", want="проверить итог и оплатить часть визита бонусами",
          value="заплатить на кассе меньше",
          invest="Зависит только от выбранного слота (US-9). Правило лимита проверяемо юнит-тестами.",
-         screens=["ui/client/BookingScreen.kt:43 шаг 2", f"{REPO}:183 createAppointment", "domain/BonusEngine.kt:21 maxSpend"],
-         checks="Юнит (BonusEngineTest, LocalRepositoryTest), UI вручную",
+         screens=["ui/client/BookingScreen.kt:43 шаг 2", f"{REPO}:314 createAppointment", "domain/BonusEngine.kt:21 maxSpend"],
+         checks="Юнит (BonusEngineTest), тесты сервера, UI вручную",
          rules=["domain/BonusEngine.kt:21 списать можно не больше maxSpendPercent суммы (по умолчанию 30%) и не больше доступного баланса",
                 "domain/Models.kt:155 правила по умолчанию: кешбэк 10%, списание до 30%, срок 90 дней",
                 "domain/BonusEngine.kt:27 кешбэк начисляется только с денежной части",
-                f"{REPO}:202 превышение лимита или зарезервированные бонусы отклоняются",
-                f"{REPO}:186 запись только в опубликованную и открытую мойку"],
+                "сервер: превышение лимита или зарезервированные бонусы отклоняются",
+                "сервер: запись только в опубликованную и открытую мойку"],
          scenarios=[
              ("Запись без бонусов", """
     Дано клиент выбрал «Комплексная мойка» за 1 500 ₽
@@ -593,9 +555,9 @@ stop
          role="клиент", want="видеть ближайшие записи и отменять их",
          value="управлять своими планами без звонка на мойку",
          invest="Независима от истории (US-12). Отмена проверяема юнит-тестами.",
-         screens=["ui/client/VisitsWalletScreen.kt:43 VisitsScreen", "ui/client/VisitsWalletScreen.kt:175 NextVisitHero", f"{REPO}:211 cancelAppointment"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:214 завершённую запись отменить нельзя", "domain/VisitAccounting.kt:7 резерв бонусов действует только у ожидающей записи"],
+         screens=["ui/client/VisitsWalletScreen.kt:44 VisitsScreen", "ui/client/VisitsWalletScreen.kt:200 NextVisitHero", f"{REPO}:320 cancelAppointment"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: завершённую запись отменить нельзя", "domain/VisitAccounting.kt:7 резерв бонусов действует только у ожидающей записи"],
          scenarios=[
              ("Ближайшая запись", """
     Дано у клиента запись сегодня на 19:00
@@ -642,7 +604,7 @@ stop
          role="клиент", want="видеть прошлые визиты со статусами и суммами и повторять запись",
          value="контролировать траты и быстро записываться снова",
          invest="Независима: только чтение и переход к записи.",
-         screens=["ui/client/VisitsWalletScreen.kt:253 HistoryRow", "ui/client/VisitsWalletScreen.kt:43 VisitsScreen"],
+         screens=["ui/client/VisitsWalletScreen.kt:278 HistoryRow", "ui/client/VisitsWalletScreen.kt:44 VisitsScreen"],
          checks="UI вручную (скриншоты PR fix/history-service-name-wrap)",
          rules=["ui/client/VisitsWalletScreen.kt:253 название и подзаголовок в одну строку, статус и сумма — ниже"],
          scenarios=[
@@ -691,9 +653,12 @@ stop
          role="клиент", want="показать на кассе QR-код записи или личный QR",
          value="кассир быстро нашёл запись и применил скидку",
          invest="Независима: генерация кода; сканирование — US-20.",
-         screens=["ui/session/QrScreen.kt:33 QrScreen"],
-         checks="UI вручную",
-         rules=["ui/session/QrScreen.kt:35 формат lanwash:booking:<id> или lanwash:client:<id>", "ui/session/QrScreen.kt — яркость экрана на максимум, пока открыт QR"],
+         screens=["ui/session/QrScreen.kt:43 QrScreen", f"{REPO}:337 clientPass"],
+         checks="Юнит (RemoteRepositoryTest), UI вручную",
+         rules=["ui/session/QrScreen.kt:70 QR записи lanwash:booking:<id>; личный — суточный код lanwash:pass:… с сервера",
+                "сервер: код одинаков на Android и сайте, меняется в полночь по Москве и после смены пароля",
+                "ui/session/QrScreen.kt:132 клиенту объяснено, что код меняется каждый день; код только в памяти",
+                "ui/session/QrScreen.kt — яркость экрана на максимум, пока открыт QR"],
          scenarios=[
              ("QR записи", """
     Дано у клиента есть ближайшая запись
@@ -703,7 +668,12 @@ stop
              ("Личный QR", """
     Дано клиент на вкладке «Мойки»
     Когда он нажимает иконку QR рядом с поиском
-    То открывается личный QR клиента"""),
+    То открывается личный QR клиента на сегодня
+    И под ним подсказка, что код меняется каждый день"""),
+             ("Личный QR без сети", """
+    Дано у клиента нет интернета и сегодняшний код ещё не загружен
+    Когда он открывает личный QR
+    То вместо кода — «Не удалось получить QR» и кнопка «Повторить»"""),
          ],
          flows=[("cashier-qr", """
 |Пользователь|
@@ -713,7 +683,11 @@ if (Откуда?) then (Запись)
   :Код lanwash:booking:<id>;
 else (Личный)
   |Система|
-  :Код lanwash:client:<id>;
+  :Суточный код с сервера\n(только в памяти);
+  if (Код получен?) then (нет)
+    :«Не удалось получить QR», «Повторить»;
+    stop
+  endif
 endif
 :Яркость экрана — максимум;
 :Показать QR и данные записи;
@@ -728,7 +702,7 @@ stop
          role="клиент", want="видеть бонусы по каждой сети, их резервы и сгорание",
          value="понимать, сколько я могу сэкономить",
          invest="Независима: чтение баланса. Правила проверяемы юнит-тестами BonusEngine.",
-         screens=["ui/client/VisitsWalletScreen.kt:357 WalletScreen", "domain/BonusEngine.kt", "domain/Models.kt:275 walletBalance"],
+         screens=["ui/client/VisitsWalletScreen.kt:398 WalletScreen", "domain/BonusEngine.kt", "domain/Models.kt:358 walletBalance"],
          checks="Юнит (BonusEngineTest)",
          rules=["domain/BonusEngine.kt:27 кешбэк = (сумма − бонусы) × % сети, начисляется после подтверждения оплаты",
                 "domain/BonusEngine.kt:7 партии бонусов сгорают по сроку validityDays",
@@ -774,18 +748,18 @@ stop
          role="клиент", want="оформить абонемент и оплачивать им базовую мойку",
          value="платить за мойки заранее",
          invest="Независима от бонусов. Правила покрытия проверяемы.",
-         screens=["ui/client/VisitsWalletScreen.kt:486 SubscriptionCard", f"{REPO}:483 purchaseSubscription", f"{REPO}:492 useSubscription"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:486 абонемент продаётся, только если владелец задал цену (US-24)",
+         screens=["ui/client/VisitsWalletScreen.kt:531 SubscriptionCard", f"{REPO}:534 purchaseSubscription", f"{REPO}:571 useSubscription"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: абонемент продаётся, только если владелец задал цену (US-24)",
                 "ui/client/VisitsWalletScreen.kt:420 предложение с ценой; при цене 0 его нет",
-                f"{REPO}:487 «10 базовых моек», срок 30 дней; оплата в демо моделируется",
-                f"{REPO}:503 только одна базовая услуга до 800 ₽ без допов",
-                f"{REPO}:507 нельзя зарезервировать больше оставшихся моек", f"{REPO}:239 посещение списывается при подтверждении кассиром"],
+                "сервер: «10 базовых моек», срок 30 дней",
+                "сервер: только одна базовая услуга до 800 ₽ без допов",
+                "сервер: нельзя зарезервировать больше оставшихся моек", "сервер: посещение списывается при подтверждении кассиром"],
          scenarios=[
              ("Оформление абонемента", """
     Дано владелец сети задал цену абонемента 6 000 ₽
     И клиент открыл эту сеть в кошельке
-    Когда он нажимает «Оформить демо-абонемент»
+    Когда он нажимает «Купить абонемент»
     То в листе подтверждения указана цена «6 000 ₽ за 10 моек»
     И после подтверждения появляется абонемент «10 базовых моек» на 30 дней"""),
              ("Сеть не продаёт абонемент", """
@@ -831,9 +805,9 @@ stop
          role="клиент", want="отправить фото чека за визит без записи",
          value="получить бонусы и за мойку без приложения",
          invest="Независима от записи; проверка чека — US-21.",
-         screens=["ui/client/VisitsWalletScreen.kt:526 ReceiptSheet", f"{REPO}:474 submitReceipt"],
-         checks="Юнит (LocalRepositoryTest, ReceiptPhotosTest), UI вручную",
-         rules=[f"{REPO}:477 сумма 1–100 000 ₽, мойка опубликована", f"{REPO}:478 фото должно быть доступно"],
+         screens=["ui/client/VisitsWalletScreen.kt:577 ReceiptSheet", f"{REPO}:527 submitReceipt"],
+         checks="Юнит (ReceiptPhotosTest, UploadPhotosTest, RemoteRepositoryTest), тесты сервера, UI вручную",
+         rules=["сервер: сумма 1–100 000 ₽, мойка опубликована", "сервер: фото должно быть доступно"],
          scenarios=[
              ("Отправка чека", """
     Дано клиент открыл «Добавить чек»
@@ -871,10 +845,10 @@ stop
          role="клиент", want="добавить свои автомобили с госномером",
          value="не вводить машину при каждой записи",
          invest="Независима; валидация номера проверяема юнит-тестами.",
-         screens=["ui/client/GarageScreen.kt:40 GarageScreen", f"{REPO}:256 addCar", f"{REPO}:273 deleteCar"],
-         checks="Юнит (ValidationTest, LocalRepositoryTest), UI вручную",
+         screens=["ui/client/GarageScreen.kt:40 GarageScreen", f"{REPO}:374 addCar", f"{REPO}:381 deleteCar"],
+         checks="Юнит (ValidationTest), тесты сервера, UI вручную",
          rules=["domain/Validation.kt:33 формат А000АА из букв АВЕКМНОРСТУХ", "domain/Validation.kt:43 код региона из списка РФ",
-                f"{REPO}:262 дубликат авто не добавляется", f"{REPO}:276 нельзя удалить авто с активной записью"],
+                "сервер: дубликат авто не добавляется", "сервер: нельзя удалить авто с активной записью"],
          scenarios=[
              ("Добавление автомобиля", """
     Дано клиент открыл «Гараж»
@@ -925,9 +899,9 @@ stop
          role="пользователь", want="изменить имя, телефон, пароль, тему и иконку приложения, выйти",
          value="держать данные актуальными и приложение — удобным",
          invest="Независима; каждое поле проверяемо отдельно.",
-         screens=["ui/client/ProfileScreen.kt:37 ProfileScreen", f"{REPO}:163 updateProfile", f"{REPO}:173 changePassword"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:168 телефон не должен быть занят другим аккаунтом (свой второй аккаунт — можно)", f"{REPO}:177 текущий пароль обязателен"],
+         screens=["ui/client/ProfileScreen.kt:38 ProfileScreen", f"{REPO}:306 updateProfile", f"{REPO}:310 changePassword"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: телефон не должен быть занят другим аккаунтом (свой второй аккаунт — можно)", "сервер: текущий пароль обязателен"],
          scenarios=[
              ("Смена имени", """
     Дано пользователь в профиле
@@ -1021,14 +995,15 @@ stop
          role="кассир мойки", want="отсканировать QR клиента и подтвердить оплату",
          value="клиент оплатил со скидкой, а бонусы начислились честно",
          invest="Независима от клиентских экранов; правила оплаты проверяемы юнит-тестами.",
-         screens=["ui/business/EmployeeScreens.kt:55 EmployeeBookings", "app/src/scanner/java/ru/lanwash/demo/ui/session/ScannerScreen.kt:48 ScannerScreen", "ui/LanWashApp.kt:301 scanCode",
-                  "ui/business/EmployeeScreens.kt:183 PaymentConfirmation", f"{REPO}:218 completeAppointment"],
-         checks="Юнит (LocalRepositoryTest, AppointmentSelectionTest), UI вручную",
-         rules=[f"{REPO}:226 подтвердить можно только запись на сегодня", f"{REPO}:228 сумма изменилась — открыть заново",
-                f"{REPO}:246 канал оплаты: касса, наличные, карта на кассе", f"{REPO}:570 только сотрудник этой мойки",
+         screens=["ui/business/EmployeeScreens.kt:57 EmployeeBookings", "app/src/business/java/ru/lanwash/ui/session/ScannerScreen.kt:48 ScannerScreen", "ui/LanWashApp.kt:303 scanCode",
+                  "ui/business/EmployeeScreens.kt:227 PaymentConfirmation", f"{REPO}:324 completeAppointment"],
+         checks="Юнит (AppointmentSelectionTest, RemoteRepositoryTest), тесты сервера, UI вручную",
+         rules=["сервер: подтвердить можно только запись на сегодня", "сервер: сумма изменилась — открыть заново",
+                "сервер: канал оплаты: касса, наличные, карта на кассе", "сервер: только сотрудник этой мойки",
                 "domain/SnapshotMaintenance.kt:7 неявка: ожидающая запись прошлого дня отменяется",
                 "domain/BonusEngine.kt:47 повторное подтверждение не создаёт второй платёж",
-                "ui/LanWashApp.kt:429 сканер камерой есть только в «LanWash Бизнес» и демо (Edition.scanner)"],
+                "ui/LanWashApp.kt:316 суточный личный QR проверяет сервер; устаревший — ответ 410 с текстом",
+                "ui/LanWashApp.kt:464 сканер камерой есть только в «LanWash Бизнес» (Edition.scanner)"],
          scenarios=[
              ("Оплата по QR записи", """
     Дано у клиента запись сегодня в «Чистый город · Арбат»
@@ -1104,10 +1079,10 @@ stop
          role="кассир мойки", want="одобрить или отклонить чек клиента",
          value="начислить бонусы за визит без записи только по настоящему чеку",
          invest="Независима; зависит лишь от заявки US-16.",
-         screens=["ui/business/EmployeeScreens.kt:226 EmployeeReceipts", f"{REPO}:460 decideReceipt"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:462 только сотрудник мойки из чека", f"{REPO}:463 повторное решение ничего не меняет",
-                f"{REPO}:466 одобренный чек — оплата и кешбэк по правилам сети"],
+         screens=["ui/business/EmployeeScreens.kt:287 EmployeeReceipts", f"{REPO}:523 decideReceipt"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: только сотрудник мойки из чека", "сервер: повторное решение ничего не меняет",
+                "сервер: одобренный чек — оплата и кешбэк по правилам сети"],
          scenarios=[
              ("Одобрение чека", """
     Дано на вкладке «Чеки» есть чек на 800 ₽ с фото
@@ -1153,10 +1128,10 @@ stop
          role="владелец мойки", want="видеть выручку, визиты и журнал операций и выгрузить его",
          value="понимать, как идут дела",
          invest="Независима: только чтение и экспорт.",
-         screens=["ui/business/OwnerScreens.kt:89 OwnerOverview", "ui/business/OwnerScreens.kt:673 OwnerJournal", f"{REPO}:512 exportOperationsCsv"],
-         checks="Юнит (CsvExportTest), UI вручную",
+         screens=["ui/business/OwnerScreens.kt:93 OwnerOverview", "ui/business/OwnerScreens.kt:739 OwnerJournal", f"{REPO}:574 exportOperationsCsv"],
+         checks="Тесты сервера (CSV), UI вручную",
          rules=["ui/business/OwnerScreens.kt:89 выручка за 7 и 30 дней, визиты по дням, популярные услуги",
-                f"{REPO}:512 CSV из девяти столбцов, UTF-8 с BOM"],
+                "сервер: CSV из девяти столбцов, UTF-8 с BOM"],
          scenarios=[
              ("Обзор", """
     Дано владелец сети «Чистый город»
@@ -1193,12 +1168,12 @@ stop
          role="владелец мойки", want="редактировать профиль мойки и услуги и объединять мойки в сеть",
          value="клиенты видели актуальные цены и часы",
          invest="Независима от лояльности (US-24) и команды (US-25).",
-         screens=["ui/business/OwnerScreens.kt:241 OwnerWashes", f"{REPO}:357 addService", f"{REPO}:398 updateServiceInfo",
-                  f"{REPO}:380 updateWashProfile", f"{REPO}:369 activateNetwork"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:361 название услуги 2–60", f"{REPO}:363 цена 1–100 000 ₽", f"{REPO}:364 длительность 5–480 мин",
-                f"{REPO}:385 часы «ЧЧ:ММ–ЧЧ:ММ» или «Круглосуточно»", f"{REPO}:375 сеть — от двух опубликованных моек",
-                f"{REPO}:376 цена сети 1 999 ₽ + 999 ₽ за каждую следующую мойку (оплата моделируется)"],
+         screens=["ui/business/OwnerScreens.kt:293 OwnerWashes", f"{REPO}:490 addService", f"{REPO}:484 updateServiceInfo",
+                  f"{REPO}:466 updateWashProfile", f"{REPO}:539 activateNetwork"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: название услуги 2–60", "сервер: цена 1–100 000 ₽", "сервер: длительность 5–480 мин",
+                "сервер: часы «ЧЧ:ММ–ЧЧ:ММ» или «Круглосуточно»", "сервер: сеть — от двух опубликованных моек",
+                "сервер: цена сети 1 999 ₽ + 999 ₽ за каждую следующую мойку"],
          scenarios=[
              ("Новая услуга", """
     Дано владелец открыл мойку
@@ -1254,7 +1229,7 @@ stop
          role="владелец мойки", want="настроить кешбэк, лимит списания, срок бонусов и цену абонемента",
          value="управлять экономикой бонусов",
          invest="Независима; граничные значения проверяемы юнит-тестами.",
-         screens=["ui/business/OwnerScreens.kt:496 OwnerLoyalty", f"{REPO}:411 updateLoyaltyRules", "domain/BonusEngine.kt:82 validateRules"],
+         screens=["ui/business/OwnerScreens.kt:548 OwnerLoyalty", f"{REPO}:493 updateLoyaltyRules", "domain/BonusEngine.kt:82 validateRules"],
          checks="Юнит (BonusEngineTest)",
          rules=["domain/BonusEngine.kt:83 кешбэк 0–50%", "domain/BonusEngine.kt:84 лимит списания 0–100%", "domain/BonusEngine.kt:85 срок 1–365 дней",
                 "domain/BonusEngine.kt:86 цена абонемента на 10 моек: 0 (не продаётся) или 100–100 000 ₽",
@@ -1302,9 +1277,9 @@ stop
          role="владелец мойки", want="добавлять кассиров и отключать их доступ",
          value="кассиры подтверждали оплату только в своей мойке",
          invest="Независима; доступ проверяем юнит-тестами.",
-         screens=["ui/business/OwnerScreens.kt:545 OwnerTeam", f"{REPO}:419 addEmployee", f"{REPO}:441 setEmployeeActive"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:432 телефон не занят", f"{REPO}:433 временный пароль надёжный", f"{REPO}:575 сотрудник управляет только своей мойкой"],
+         screens=["ui/business/OwnerScreens.kt:601 OwnerTeam", f"{REPO}:508 addEmployee", f"{REPO}:511 setEmployeeActive"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: телефон не занят", "сервер: временный пароль надёжный", "сервер: сотрудник управляет только своей мойкой"],
          scenarios=[
              ("Новый кассир", """
     Дано владелец открыл «Команда»
@@ -1346,14 +1321,16 @@ stop
          role="владелец мойки без аккаунта", want="подать заявку на подключение мойки",
          value="мойка появилась в LanWash",
          invest="Независима от входа; модерация — US-27.",
-         screens=["ui/business/WashApplicationForm.kt:76 WashApplicationForm", "ui/business/BusinessApplyScreen.kt:22 BusinessApplyScreen", f"{REPO}:288 submitWashApplication"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:290 название 2–80", f"{REPO}:291 адрес 5–160", f"{REPO}:292 посты 1–20", f"{REPO}:293 хотя бы одна услуга",
-                f"{REPO}:297 цена услуги 1–100 000 ₽", f"{REPO}:303 контакт: имя и телефон",
-                "ui/auth/AuthScreen.kt:122 вход в анкету — только в «LanWash Бизнес» и демо (Edition.businessApply)"],
+         screens=["ui/business/WashApplicationForm.kt:76 WashApplicationForm", "ui/business/BusinessApplyScreen.kt:22 BusinessApplyScreen", f"{REPO}:423 submitWashApplication"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: название 2–80", "сервер: адрес 5–160", "сервер: посты 1–20", "сервер: хотя бы одна услуга",
+                "сервер: цена услуги 1–100 000 ₽", "сервер: контакт: имя и телефон",
+                "ui/auth/AuthScreen.kt:111 вход в анкету — только в «LanWash Бизнес» (Edition.businessApply)",
+                f"{REPO}:206 пароль нового владельца выдаётся один раз по ключу заявки, ключ хранится зашифрованным",
+                "сервер: ключ действует 7 дней после одобрения; повтор или истёкший ключ — 410"],
          scenarios=[
              ("Заявка в четыре шага", """
-    Дано пользователь нажал «Подключить мойку» на экране входа «LanWash Бизнес» (в демо — «Для бизнеса»)
+    Дано пользователь нажал «Подключить мойку» на экране входа «LanWash Бизнес»
     Когда он заполняет мойку, услуги, оформление и контакты и нажимает «Отправить заявку»
     То открываются «Мои заявки» со статусом «На рассмотрении»"""),
              ("Не заполнены обязательные поля", """
@@ -1368,6 +1345,12 @@ stop
     Дано пользователь заполнил часть анкеты
     Когда он нажимает «Назад» на первом шаге
     То появляется подтверждение выхода без сохранения"""),
+             ("Пароль владельца после одобрения", """
+    Дано заявку с этого телефона одобрили
+    Когда заявитель нажимает «Получить пароль» в «Мои заявки»
+    То показываются логин и временный пароль с кнопкой копирования
+    И предупреждение, что пароль показан один раз
+    И после перезапуска приложения пароль больше не показывается"""),
          ],
          flows=[("business-application", """
 |Пользователь|
@@ -1400,11 +1383,11 @@ stop
          role="администратор платформы", want="одобрить заявку с точкой на карте или отклонить с причиной",
          value="на карте только проверенные мойки",
          invest="Независима от клиентских историй; правила проверяемы юнит-тестами.",
-         screens=["ui/business/AdminScreens.kt:68 AdminApplications", "ui/business/AdminScreens.kt:176 ApproveDialog",
-                  "ui/business/AdminScreens.kt:157 RejectSheet", f"{REPO}:318 decideWashApplication"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:323 решение — один раз", f"{REPO}:325 при отклонении нужна причина", f"{REPO}:329 при одобрении нужна точка на карте",
-                f"{REPO}:332 владелец с этим телефоном уже есть — нельзя", "ui/business/AdminScreens.kt:176 без ключа MapKit заявку можно только отклонить"],
+         screens=["ui/business/AdminScreens.kt:73 AdminApplications", "ui/business/AdminScreens.kt:209 ApproveDialog",
+                  "ui/business/AdminScreens.kt:190 RejectSheet", f"{REPO}:446 decideWashApplication"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: решение — один раз", "сервер: при отклонении нужна причина", "сервер: при одобрении нужна точка на карте",
+                "сервер: владелец с этим телефоном уже есть — нельзя", "ui/business/AdminScreens.kt:176 без ключа MapKit заявку можно только отклонить"],
          scenarios=[
              ("Одобрение", """
     Дано заявка «На рассмотрении»
@@ -1462,10 +1445,10 @@ stop
          role="администратор платформы", want="снимать мойки с публикации и обрабатывать жалобы",
          value="поддерживать качество каталога",
          invest="Независима; два простых действия.",
-         screens=["ui/business/AdminScreens.kt:237 AdminWashes", "ui/business/AdminScreens.kt:279 AdminComplaints",
-                  f"{REPO}:448 setWashPublished", f"{REPO}:454 resolveComplaint"],
-         checks="Юнит (LocalRepositoryTest), UI вручную",
-         rules=[f"{REPO}:449 только администратор", "domain/BookingAvailability.kt:26 у неопубликованной мойки нет слотов"],
+         screens=["ui/business/AdminScreens.kt:276 AdminWashes", "ui/business/AdminScreens.kt:327 AdminComplaints",
+                  f"{REPO}:515 setWashPublished", f"{REPO}:519 resolveComplaint"],
+         checks="Тесты сервера (LanWash-Backend), UI вручную",
+         rules=["сервер: только администратор", "domain/BookingAvailability.kt:26 у неопубликованной мойки нет слотов"],
          scenarios=[
              ("Снятие с публикации", """
     Дано мойка опубликована

@@ -6,7 +6,7 @@
     <!-- «Моё местоположение» и фильтр «Рядом»; спрашивается только по нажатию. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Камера (сканер QR кассира) — только в demo и business: src/demo и src/business/AndroidManifest.xml. -->
+    <!-- Камера (сканер QR кассира) — только в «LanWash Бизнес»: src/business/AndroidManifest.xml. -->
     <!-- Напоминание о визите за два часа. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- WorkManager добавляет его для foreground-задач, а приложение их не запускает. -->
@@ -18,30 +18,46 @@
         android:theme="@style/Theme.LanWash" android:supportsRtl="true">
         <!-- Запускается только через ярлыки-алиасы ниже и уведомления приложения — снаружи не нужен. -->
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity-alias android:name=".icon.IconBlue" android:enabled="true" android:exported="true"
+        <!-- Совместимость с версиями по 1.4 включительно (пакет ru.lanwash.demo). Имена компонентов ниже нельзя менять:
+             по ним лаунчер хранит ярлыки на рабочем столе, а система — выбранную иконку (AppIconPicker).
+             ru.lanwash.demo.MainActivity — цель уведомлений-напоминаний, показанных до обновления. -->
+        <activity-alias android:name="ru.lanwash.demo.MainActivity" android:exported="false" android:targetActivity=".MainActivity" />
+        <activity-alias android:name="ru.lanwash.demo.icon.IconBlue" android:enabled="true" android:exported="true"
             android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".icon.IconDark" android:enabled="false" android:exported="true"
+        <activity-alias android:name="ru.lanwash.demo.icon.IconDark" android:enabled="false" android:exported="true"
             android:icon="@mipmap/ic_launcher_dark" android:label="@string/app_name" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".icon.IconLight" android:enabled="false" android:exported="true"
+        <activity-alias android:name="ru.lanwash.demo.icon.IconLight" android:enabled="false" android:exported="true"
             android:icon="@mipmap/ic_launcher_light" android:label="@string/app_name" android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <provider android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        <!-- Возврат со страницы оплаты. Ссылка не несёт данных: статус платежа приложение спрашивает у сервера. -->
+        <activity android:name=".PaymentReturnActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="payment" />
+            </intent-filter>
+        </activity>
+        <!-- WorkManager настраивается в LanWashApplication (Configuration.Provider): задачи напоминаний,
+             поставленные версиями по 1.4, хранят старое имя класса Worker. -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"
+            android:exported="false" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove" />
         </provider>
     </application>
 </manifest>

@@ -29,7 +29,7 @@
     <string name="ui_step_of">Шаг %1$d из %2$d · %3$s</string>
     <string name="ui_next_step">Далее: %1$s</string>
     <string name="ui_optional_counter">Необязательно · %1$d/%2$d</string>
-    <string name="ui_load_error_body">Не получилось открыть данные на этом телефоне. Попробуйте перезапустить приложение.</string>
+    <string name="ui_load_error_body">Проверьте интернет и попробуйте ещё раз.</string>
     <string name="ui_pick_account_body">Пароль подошёл к нескольким аккаунтам на этом номере. В какой войти?</string>
 
     <!-- Чего не хватает, чтобы продолжить -->
@@ -123,7 +123,7 @@
     <string name="ui_wallet_expiry">%1$s сгорят %2$s</string>
     <string name="ui_where_to_spend">Где потратить</string>
     <string name="ui_subscription_left">Осталось %1$d %2$s</string>
-    <string name="ui_subscription_buy_note">В демо покупка моделируется — деньги не списываются.</string>
+    <string name="ui_subscription_buy_note">Оплата картой на защищённой странице ЮKassa. Абонемент появится сразу после оплаты.</string>
     <string name="ui_subscription_bought">Абонемент оформлен</string>
     <string name="ui_operations">Операции</string>
     <string name="ui_send_receipt">Отправить чек</string>
@@ -138,7 +138,7 @@
     <string name="ui_phone_login_warning">Входить в приложение нужно будет по новому номеру.</string>
     <string name="ui_appearance">Оформление</string>
     <string name="ui_theme_system_short">Системная</string>
-    <string name="ui_logout_business_body">Данные мойки останутся на этом телефоне.</string>
+    <string name="ui_logout_business_body">Данные мойки хранятся на сервере — войти можно снова в любой момент.</string>
 
     <!-- QR и сканер -->
     <string name="ui_brightness_note">Яркость экрана поднята, чтобы сканер прочитал код с первого раза.</string>
@@ -268,4 +268,15 @@
     <string name="ui_today">Сегодня</string>
     <string name="ui_yesterday">Вчера</string>
     <string name="ui_days_ago">%1$d %2$s назад</string>
+    <string name="ui_show_earlier">Показать раньше</string>
+    <string name="ui_no_browser">Не удалось открыть страницу оплаты: на телефоне нет браузера</string>
+    <!-- Одноразовая выдача пароля владельцу (client и business с сервером LanWash). -->
+    <string name="ui_owner_password_ready">Мойка подключена. Получите логин и временный пароль владельца — сервер покажет пароль только один раз.</string>
+    <string name="ui_owner_password_get">Получить пароль</string>
+    <string name="ui_owner_password_once">Пароль показан один раз и больше не появится. Сохраните его или сразу войдите и смените пароль в профиле.</string>
+    <string name="ui_owner_password_unavailable">Пароль уже получен или срок его получения (7 дней) истёк. Если пароль не сохранился, напишите в поддержку LanWash — администратор выдаст новый.</string>
+    <string name="admin_owner_password_reset">Новый пароль владельцу</string>
+    <string name="admin_owner_password_reset_title">Выдать новый временный пароль?</string>
+    <string name="admin_owner_password_reset_body">Прежний пароль владельца перестанет работать, вход на его устройствах закроется. Новый пароль покажется один раз — передайте его владельцу.</string>
+    <string name="admin_owner_password_issued">Передайте пароль владельцу. Он показан один раз и больше не появится.</string>
 </resources>

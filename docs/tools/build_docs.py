@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from stories import STORIES  # noqa: E402
 
-SRC = os.path.join(ROOT, "app/src/main/java/ru/lanwash/demo")
+SRC = os.path.join(ROOT, "app/src/main/java/ru/lanwash")
 US_DIR = os.path.join(ROOT, "docs/user-stories")
 UF_DIR = os.path.join(ROOT, "docs/user-flows")
 
@@ -78,7 +78,7 @@ def feature(story):
              f"  Как {story['role']}, я хочу {story['want']}, чтобы {story['value']}.", "",
              f"  INVEST: {story['invest']}",
              f"  Потоки: " + ", ".join(f"UF-{n}.{i + 1}" for i in range(len(story["flows"]))), "",
-             "  Правила из кода (app/src/main/java/ru/lanwash/demo/…):"]
+             "  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):"]
     lines += [f"    • {r}" for r in story["rules"]]
     for i, (name, body) in enumerate(story["scenarios"]):
         lines += ["", "  @happy-path" if i == 0 else "  @alternative", f"  Сценарий: {name}"]
@@ -131,7 +131,7 @@ def main():
         print("plantuml не найден — .png не обновлены", file=sys.stderr)
 
     out = ["# Трассировка требований", "",
-           "US → критерии приёмки → UF → экран/класс в коде → тип проверки. Пути — от `app/src/main/java/ru/lanwash/demo/`,",
+           "US → критерии приёмки → UF → экран/класс в коде → тип проверки. Пути — от `app/src/main/java/ru/lanwash/`,",
            "если не указано иное. Таблица генерируется `docs/tools/build_docs.py` — не правьте её вручную.", "",
            "| US | История | Критерии приёмки (сценарии Gherkin) | User flow | Экран / класс | Проверка |",
            "| --- | --- | --- | --- | --- | --- |"]

@@ -6,7 +6,7 @@
   INVEST: Независима: только чтение и переход к записи.
   Потоки: UF-12.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • ui/client/VisitsWalletScreen.kt:253 название и подзаголовок в одну строку, статус и сумма — ниже
 
   @happy-path

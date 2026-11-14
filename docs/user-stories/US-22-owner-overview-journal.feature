@@ -6,9 +6,9 @@
   INVEST: Независима: только чтение и экспорт.
   Потоки: UF-22.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • ui/business/OwnerScreens.kt:89 выручка за 7 и 30 дней, визиты по дням, популярные услуги
-    • data/LocalLanWashRepository.kt:512 CSV из девяти столбцов, UTF-8 с BOM
+    • сервер: CSV из девяти столбцов, UTF-8 с BOM
 
   @happy-path
   Сценарий: Обзор

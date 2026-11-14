@@ -6,14 +6,15 @@
   INVEST: Независима от клиентских экранов; правила оплаты проверяемы юнит-тестами.
   Потоки: UF-20.1, UF-20.2
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:226 подтвердить можно только запись на сегодня
-    • data/LocalLanWashRepository.kt:228 сумма изменилась — открыть заново
-    • data/LocalLanWashRepository.kt:246 канал оплаты: касса, наличные, карта на кассе
-    • data/LocalLanWashRepository.kt:570 только сотрудник этой мойки
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: подтвердить можно только запись на сегодня
+    • сервер: сумма изменилась — открыть заново
+    • сервер: канал оплаты: касса, наличные, карта на кассе
+    • сервер: только сотрудник этой мойки
     • domain/SnapshotMaintenance.kt:7 неявка: ожидающая запись прошлого дня отменяется
     • domain/BonusEngine.kt:47 повторное подтверждение не создаёт второй платёж
-    • ui/LanWashApp.kt:429 сканер камерой есть только в «LanWash Бизнес» и демо (Edition.scanner)
+    • ui/LanWashApp.kt:316 суточный личный QR проверяет сервер; устаревший — ответ 410 с текстом
+    • ui/LanWashApp.kt:464 сканер камерой есть только в «LanWash Бизнес» (Edition.scanner)
 
   @happy-path
   Сценарий: Оплата по QR записи

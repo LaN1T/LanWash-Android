@@ -148,7 +148,7 @@ Google вводит обязательную верификацию разраб
 
 ## 7. Прочее
 
-- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`,
-  `ru.lanwash.business` и `ru.lanwash.demo` (см. `docs/SECURITY-AUDIT.md`).
+- Ограничьте ключ MapKit в [кабинете разработчика Яндекса](https://developer.tech.yandex.ru/) по `ru.lanwash.app`
+  и `ru.lanwash.business` (см. `docs/SECURITY-AUDIT.md`).
 - `versionCode` для каждой загрузки должен расти. В CI он равен номеру запуска workflow плюс смещение;
   локально — значение из `app/build.gradle.kts`.

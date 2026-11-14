@@ -6,7 +6,7 @@
   INVEST: Независима: только чтение. Оценима: один экран.
   Потоки: UF-6.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • ui/map/WashScreen.kt:166 «до 22:00 · открыто» / «с 08:00 · закрыто» / «24/7»
     • domain/Models.kt:277 доступные бонусы — баланс минус резервы под записи
 

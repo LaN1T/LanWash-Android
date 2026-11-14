@@ -6,11 +6,11 @@
   INVEST: Независима; валидация номера проверяема юнит-тестами.
   Потоки: UF-17.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • domain/Validation.kt:33 формат А000АА из букв АВЕКМНОРСТУХ
     • domain/Validation.kt:43 код региона из списка РФ
-    • data/LocalLanWashRepository.kt:262 дубликат авто не добавляется
-    • data/LocalLanWashRepository.kt:276 нельзя удалить авто с активной записью
+    • сервер: дубликат авто не добавляется
+    • сервер: нельзя удалить авто с активной записью
 
   @happy-path
   Сценарий: Добавление автомобиля

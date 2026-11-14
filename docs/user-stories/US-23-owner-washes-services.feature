@@ -6,13 +6,13 @@
   INVEST: Независима от лояльности (US-24) и команды (US-25).
   Потоки: UF-23.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:361 название услуги 2–60
-    • data/LocalLanWashRepository.kt:363 цена 1–100 000 ₽
-    • data/LocalLanWashRepository.kt:364 длительность 5–480 мин
-    • data/LocalLanWashRepository.kt:385 часы «ЧЧ:ММ–ЧЧ:ММ» или «Круглосуточно»
-    • data/LocalLanWashRepository.kt:375 сеть — от двух опубликованных моек
-    • data/LocalLanWashRepository.kt:376 цена сети 1 999 ₽ + 999 ₽ за каждую следующую мойку (оплата моделируется)
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: название услуги 2–60
+    • сервер: цена 1–100 000 ₽
+    • сервер: длительность 5–480 мин
+    • сервер: часы «ЧЧ:ММ–ЧЧ:ММ» или «Круглосуточно»
+    • сервер: сеть — от двух опубликованных моек
+    • сервер: цена сети 1 999 ₽ + 999 ₽ за каждую следующую мойку
 
   @happy-path
   Сценарий: Новая услуга

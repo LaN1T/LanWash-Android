@@ -6,7 +6,7 @@
   INVEST: Независима от записи. Проверяема: разрешение, отказ, отсутствие ключа карты.
   Потоки: UF-4.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • ui/map/MapScreen.kt:112 геолокация спрашивается только по действию
     • LanWashApplication.kt — без ключа MapKit карта не инициализируется
 

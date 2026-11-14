@@ -6,8 +6,8 @@
   INVEST: Независима; два простых действия.
   Потоки: UF-28.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:449 только администратор
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: только администратор
     • domain/BookingAvailability.kt:26 у неопубликованной мойки нет слотов
 
   @happy-path

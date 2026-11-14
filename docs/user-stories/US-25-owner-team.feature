@@ -6,10 +6,10 @@
   INVEST: Независима; доступ проверяем юнит-тестами.
   Потоки: UF-25.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:432 телефон не занят
-    • data/LocalLanWashRepository.kt:433 временный пароль надёжный
-    • data/LocalLanWashRepository.kt:575 сотрудник управляет только своей мойкой
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: телефон не занят
+    • сервер: временный пароль надёжный
+    • сервер: сотрудник управляет только своей мойкой
 
   @happy-path
   Сценарий: Новый кассир

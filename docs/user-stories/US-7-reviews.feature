@@ -6,8 +6,8 @@
   INVEST: Независима: только чтение. Малая: один блок. Формы «Оставить отзыв» в коде нет — в историю не входит.
   Потоки: UF-7.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
-    • data/LocalLanWashRepository.kt:105 новые отзывы сверху
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
+    • сервер: новые отзывы сверху
     • ui/map/Reviews.kt — 3 отзыва, «Все N», «ещё» после 4 строк
 
   @happy-path

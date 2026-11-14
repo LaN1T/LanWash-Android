@@ -10,12 +10,12 @@
 
 # Модели хранятся в Room как JSON через kotlinx.serialization: сериализаторы генерируются плагином,
 # но имена полей должны совпадать с уже сохранёнными данными.
--keepclassmembers @kotlinx.serialization.Serializable class ru.lanwash.demo.** {
+-keepclassmembers @kotlinx.serialization.Serializable class ru.lanwash.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
     <fields>;
 }
--keep,includedescriptorclasses class ru.lanwash.demo.**$$serializer { *; }
+-keep,includedescriptorclasses class ru.lanwash.**$$serializer { *; }
 
 # Yandex MapKit вызывает свой код из нативной части через JNI и рефлексию.
 -keep class com.yandex.** { *; }

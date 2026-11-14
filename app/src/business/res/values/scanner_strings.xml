@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Сканер QR кассира: только в «LanWash Бизнес». -->
+<resources>
+    <string name="scanner_camera">Разрешить камеру</string>
+    <string name="scanner_enter_code">Ввести код вручную</string>
+    <string name="ui_scanner_title">Сканер QR</string>
+    <string name="ui_scanner_hint">Наведите на QR в телефоне клиента — подойдёт QR записи или личный</string>
+    <string name="ui_scanner_manual">Не сканируется? Введите код</string>
+</resources>

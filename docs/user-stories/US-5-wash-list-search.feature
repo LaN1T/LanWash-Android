@@ -6,7 +6,7 @@
   INVEST: Независима от карты: работает и без ключа MapKit. Малая: один экран.
   Потоки: UF-5.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • ui/map/MapScreen.kt:83 «Рядом» — до 1,5 км
     • ui/map/MapScreen.kt:84 «Свободно сейчас» — есть свободный пост
     • ui/map/MapScreen.kt:85 «Кешбэк» — кешбэк сети больше 0

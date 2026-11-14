@@ -6,7 +6,7 @@
   INVEST: Независима; граничные значения проверяемы юнит-тестами.
   Потоки: UF-24.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • domain/BonusEngine.kt:83 кешбэк 0–50%
     • domain/BonusEngine.kt:84 лимит списания 0–100%
     • domain/BonusEngine.kt:85 срок 1–365 дней

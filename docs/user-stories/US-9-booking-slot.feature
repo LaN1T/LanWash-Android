@@ -6,11 +6,11 @@
   INVEST: Шаг 1 записи — отдельная проверяемая единица; подтверждение — US-10.
   Потоки: UF-9.1
 
-  Правила из кода (app/src/main/java/ru/lanwash/demo/…):
+  Правила из кода (app/src/main/java/ru/lanwash/…; «сервер:» — LanWash-Backend):
     • domain/BookingAvailability.kt:31 слоты каждый час с 08:00, окончание не позже 22:00
     • domain/BookingAvailability.kt:7 пост свободен, если нет пересекающейся неотменённой записи
-    • data/LocalLanWashRepository.kt:190 ровно одна основная услуга
-    • data/LocalLanWashRepository.kt:195 занятое время не принимается
+    • сервер: ровно одна основная услуга
+    • сервер: занятое время не принимается
 
   @happy-path
   Сценарий: Выбор свободного слота
