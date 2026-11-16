@@ -100,7 +100,7 @@ RuStore принимает APK и AAB. **Рекомендация — AAB:** 35 
 Первую версию через API загрузить нельзя: черновик по API создаётся только при наличии активной версии
 ([источник](https://www.rustore.ru/help/en/work-with-rustore-api/api-upload-publication-app/create-draft-version)).
 
-1. Перед публикацией должен работать боевой сервер ([LanWash-Backend](https://github.com/mixelka75/LanWash-Backend)) с HTTPS-доменом:
+1. Перед публикацией должен работать боевой сервер ([LanWash-Backend](https://github.com/LaN1T/LanWash-Backend)) с HTTPS-доменом:
    - его адрес — в секрете `LANWASH_API_URL` или в `lanwash.api.url`;
    - в базе — хотя бы одна опубликованная мойка;
    - для «LanWash Бизнес» — тестовый аккаунт кассира для модератора.

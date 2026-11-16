@@ -1,7 +1,7 @@
 # Аудит безопасности · OWASP MASVS L1
 
 Дата: 14 ноября 2026 года. Ветка `feature/hardening`, приложения «LanWash» (`ru.lanwash.app`) и «LanWash Бизнес» (`ru.lanwash.business`).
-Предыдущий аудит — 23 октября 2026 года (ветка `security/app-audit`); ссылки на его коммиты ведут в `mixelka75/LanWash-Android`.
+Предыдущий аудит — 23 октября 2026 года.
 
 ## Архитектура
 
