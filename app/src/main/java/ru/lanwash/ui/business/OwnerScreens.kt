@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -17,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -31,8 +31,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -44,14 +47,13 @@ import ru.lanwash.ui.theme.extendedColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class OwnerSection { OVERVIEW, MANAGEMENT, WASHES, LOYALTY, TEAM, CLIENTS, JOURNAL, BRANDING, EVENTS, REVIEWS }
+enum class OwnerSection { OVERVIEW, WASHES, LOYALTY, TEAM, CLIENTS, JOURNAL }
 
 private val journalFilterTypes = listOf(OperationType.PAYMENT, OperationType.CASHBACK, OperationType.SPEND, OperationType.EXPIRED)
 
 @Composable
 fun OwnerScreen(
     snapshot: AppSnapshot,
-    repository: LanWashRepository,
     section: OwnerSection = OwnerSection.OVERVIEW,
     onSection: (OwnerSection) -> Unit,
     onLoyaltyUpdate: (Int, Int, Int, () -> Unit) -> Unit,
@@ -59,52 +61,229 @@ fun OwnerScreen(
     onSavePlan: (String?, String, Int, Int, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
-    onMessage: (String) -> Unit = {},
     onBack: () -> Unit = {},
     onAddWash: () -> Unit = {},
     onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onActivateNetwork: (String, () -> Unit) -> Unit = { _, _ -> },
-    onCreateInvoice: (NetworkPeriod, (NetworkInvoice) -> Unit) -> Unit = { _, _ -> },
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     onRemoveWashCover: (String) -> Unit = {},
     onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     loading: Boolean = false,
     error: String? = null,
-    onOpenSchedule: (String, LocalDate, Boolean) -> Unit = { _, _, _ -> },
     /** Операции старше снимка (`/v1/history`); null — кнопки «Показать раньше» нет. */
     loadOlderOperations: (suspend (Long) -> HistoryPage<WalletOperation>)? = null,
 ) {
     val ownerId = snapshot.currentUser?.ownerId ?: snapshot.currentUser?.id.orEmpty()
     val washes = snapshot.washes.filter { it.ownerId == ownerId }
     when (section) {
-        OwnerSection.OVERVIEW -> OwnerOverviewScreen(snapshot, ownerId, washes, repository, onSection, onOpenSchedule)
-        OwnerSection.MANAGEMENT -> OwnerManagement(onSection)
-        OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection, onBack,
-            onAddService, onActivateNetwork, onCreateInvoice, onMessage, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
+        OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
+        OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection,
+            onAddService, onActivateNetwork, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
         OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), snapshot.subscriptionPlans.filter { it.ownerId == ownerId }, loading, error, onBack,
             onSavePlan) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
         OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onBack, onAddEmployee, onEmployeeActive)
-        OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection, onBack)
+        OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection)
         OwnerSection.JOURNAL -> OwnerJournal(snapshot, ownerId, onBack, onExport, loadOlderOperations)
-        OwnerSection.BRANDING -> OwnerBrandingScreen(onBack, onMessage)
-        OwnerSection.EVENTS -> OwnerEngagementScreen(snapshot, repository, true, onMessage, onBack)
-        OwnerSection.REVIEWS -> OwnerEngagementScreen(snapshot, repository, false, onMessage, onBack)
+    }
+}
+
+// ---------------------------- Обзор ----------------------------
+
+@Composable
+private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit) {
+    val now = rememberAppNow()
+    val minute = now / 60_000
+    val user = snapshot.currentUser
+    val data = remember(snapshot, ownerId, minute) {
+        val weekCutoff = now - 7 * BonusEngine.DAY_MILLIS
+        val cutoff = now - 30 * BonusEngine.DAY_MILLIS
+        val completed = snapshot.completedVisits().filter { it.ownerId == ownerId && it.completedAt in cutoff..now }
+        val weekVisits = completed.filter { it.completedAt >= weekCutoff }
+        val payments = snapshot.operations.filter { it.ownerId == ownerId && it.type == OperationType.PAYMENT }
+        val weekRevenue = payments.filter { it.createdAt >= weekCutoff }.sumOf { it.amount }
+        val monthRevenue = payments.filter { it.createdAt >= cutoff }.sumOf { it.amount }
+        val washIds = washes.map { it.id }.toSet()
+        val today = LocalDate.now(WashTime.zone)
+        val dates = (6 downTo 0).map { today.minusDays(it.toLong()) }
+        val counts = dates.map { date -> completed.count { localDate(it.completedAt) == date } }
+        val topServices = snapshot.appointments.filter { it.status == AppointmentStatus.COMPLETED && it.washId in washIds }
+            .flatMap { booking -> booking.serviceQuotes.ifEmpty { booking.serviceIds.map { BookedService(it, it, 0) } } }
+            .groupingBy { it.name }.eachCount().entries.sortedByDescending { it.value }.take(4)
+        OverviewData(weekRevenue, weekVisits.size, monthRevenue, completed.map { it.userId }.toSet().size, dates, counts, topServices.map { it.key to it.value },
+            snapshot.appointments.count { it.washId in washIds && it.isReservationActive(now) })
+    }
+    val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
+    Column(Modifier.fillMaxSize()) {
+    LwHeader(stringResource(R.string.ui_hello, user?.name?.substringBefore(' ').orEmpty()),
+        subtitle = network?.let { stringResource(R.string.business_network_active_subtitle, it.name) }
+            ?: stringResource(R.string.ui_owner_washes_count, washes.size, plural(washes.size, "мойка", "мойки", "моек")))
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            LwHeroCard {
+                Text(stringResource(R.string.business_revenue_7d), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = .86f))
+                Text(money(data.weekRevenue), style = MaterialTheme.typography.displayMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroChip(stringResource(R.string.ui_visits_count, data.weekVisits, plural(data.weekVisits, "визит", "визита", "визитов")), icon = Icons.Rounded.LocalCarWash)
+                    HeroChip(stringResource(R.string.ui_average_check, money(if (data.weekVisits > 0) data.weekRevenue / data.weekVisits else 0)), icon = Icons.Rounded.Receipt)
+                }
+            }
+        }
+        item { LwSectionTitle(stringResource(R.string.ui_now)) }
+        item {
+            LwGroup {
+                if (washes.isEmpty()) Text(stringResource(R.string.business_no_washes), Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                washes.forEachIndexed { index, wash ->
+                    if (index > 0) LwDivider(16.dp)
+                    val free = snapshot.freePosts(wash, now)
+                    val inBoxes = snapshot.carsInBoxes(wash.id).map { it.post }.toSet()
+                    val booked = snapshot.appointments.filter { it.washId == wash.id && it.status == AppointmentStatus.EXPECTED && it.arrivedAt == null &&
+                        now >= it.startAt && now < it.startAt + it.durationMinutes * 60_000L }.map { it.post }.toSet()
+                    val todayLeft = snapshot.appointments.count { it.washId == wash.id && it.isReservationActive(now) && localDate(it.startAt) == LocalDate.now(WashTime.zone) }
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(wash.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            PublicationBadge(wash.published)
+                        }
+                        PostStrip(wash.posts, inBoxes, booked, legend = index == washes.lastIndex)
+                        Text(stringResource(R.string.overview_wash_now, free, wash.posts, inBoxes.size, todayLeft), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item {
+            LwCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.business_week_chart), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    LwStatus(stringResource(R.string.ui_visits_total, data.counts.sum()), Tone.BRAND)
+                }
+                WeekChart(data.counts, data.dates.map { it.format(DateTimeFormatter.ofPattern("EE", russian)) })
+            }
+        }
+        if (data.topServices.isNotEmpty()) item {
+            LwCard(spacing = 14.dp) {
+                Text(stringResource(R.string.business_top_services), style = MaterialTheme.typography.titleMedium)
+                val total = data.topServices.sumOf { it.second }.coerceAtLeast(1)
+                val max = data.topServices.maxOf { it.second }.coerceAtLeast(1)
+                data.topServices.forEach { (name, count) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(stringResource(R.string.business_top_service_value, count, count * 100 / total), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                            Box(Modifier.fillMaxWidth(count.toFloat() / max).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            // Одинаковая высота плашек; крупная выручка уменьшается, а не обрезается.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LwMetric(compactMoney(data.monthRevenue), stringResource(R.string.ui_revenue_30d), Modifier.weight(1f).fillMaxHeight())
+                LwMetric(data.clients.toString(), stringResource(R.string.business_clients), Modifier.weight(1f).fillMaxHeight())
+                LwMetric(data.pending.toString(), stringResource(R.string.business_expected_bookings), Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        item { LwSectionTitle(stringResource(R.string.business_management)) }
+        item {
+            LwGroup {
+                ManageRow(stringResource(R.string.business_loyalty), stringResource(R.string.business_loyalty_description), Icons.Rounded.Loyalty) { onSection(OwnerSection.LOYALTY) }
+                LwDivider()
+                ManageRow(stringResource(R.string.business_team), stringResource(R.string.business_team_description), Icons.Rounded.Groups) { onSection(OwnerSection.TEAM) }
+                LwDivider()
+                ManageRow(stringResource(R.string.business_journal), stringResource(R.string.business_journal_description), Icons.AutoMirrored.Rounded.ListAlt) { onSection(OwnerSection.JOURNAL) }
+            }
+        }
+    }
+    }
+}
+
+private data class OverviewData(
+    val weekRevenue: Int, val weekVisits: Int, val monthRevenue: Int, val clients: Int,
+    val dates: List<LocalDate>, val counts: List<Int>, val topServices: List<Pair<String, Int>>, val pending: Int,
+)
+
+@Composable
+private fun ManageRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+    LwListRow(title, subtitle = subtitle, icon = icon, onClick = onClick)
+
+/** Посты мойки: машина в боксе, занят по записи, свободен — с подписью под полосой. */
+@Composable
+private fun PostStrip(posts: Int, inBoxes: Set<Int>, booked: Set<Int>, legend: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (1..posts).forEach { post ->
+                val inBox = post in inBoxes
+                val reserved = !inBox && post in booked
+                Box(Modifier.size(width = 34.dp, height = 28.dp).clip(RoundedCornerShape(9.dp))
+                    .background(when { inBox -> cs.primary; reserved -> cs.primaryContainer; else -> cs.surface })
+                    .border(1.5.dp, if (inBox || reserved) cs.primary else cs.outlineVariant, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                    if (inBox) Icon(Icons.Rounded.DirectionsCar, null, Modifier.size(16.dp), tint = cs.onPrimary)
+                    else Text(post.toString(), style = MaterialTheme.typography.labelSmall, color = if (reserved) cs.primary else cs.onSurfaceVariant)
+                }
+            }
+        }
+        // Легенда одна на весь блок «Сейчас» — под последней мойкой.
+        if (legend) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PostLegend(cs.primary, cs.primary, stringResource(R.string.overview_post_in_box))
+            PostLegend(cs.primaryContainer, cs.primary, stringResource(R.string.overview_post_booked))
+            PostLegend(cs.surface, cs.outlineVariant, stringResource(R.string.overview_post_free))
+        }
     }
 }
 
 @Composable
-private fun OwnerManagement(onSection: (OwnerSection) -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        LwHeader(stringResource(R.string.business_management), subtitle = stringResource(R.string.business_management_subtitle))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            NavigationRow(Icons.Rounded.LocalCarWash, stringResource(R.string.business_washes), stringResource(R.string.business_washes_description)) { onSection(OwnerSection.WASHES) }
-            NavigationRow(Icons.Rounded.Groups, stringResource(R.string.business_clients), stringResource(R.string.business_clients_description)) { onSection(OwnerSection.CLIENTS) }
-            NavigationRow(Icons.Rounded.Loyalty, stringResource(R.string.business_loyalty), stringResource(R.string.business_loyalty_description)) { onSection(OwnerSection.LOYALTY) }
-            NavigationRow(Icons.Rounded.Badge, stringResource(R.string.business_team), stringResource(R.string.business_team_description)) { onSection(OwnerSection.TEAM) }
-            NavigationRow(Icons.AutoMirrored.Rounded.EventNote, "События", "Чеки, неявки, ближайшие записи и сроки") { onSection(OwnerSection.EVENTS) }
-            NavigationRow(Icons.Rounded.RateReview, "Отзывы", "Оценки клиентов и публичные ответы владельца") { onSection(OwnerSection.REVIEWS) }
-            NavigationRow(Icons.Rounded.Print, stringResource(R.string.business_branding), stringResource(R.string.business_branding_description)) { onSection(OwnerSection.BRANDING) }
+private fun PostLegend(fill: Color, stroke: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(fill).border(1.dp, stroke, RoundedCornerShape(3.dp)))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Визиты за 7 дней: столбики с подписью значения, сегодня — ярким цветом, пустая неделя — с подсказкой. */
+@Composable
+private fun WeekChart(counts: List<Int>, labels: List<String>) {
+    val max = (counts.maxOrNull() ?: 0).coerceAtLeast(1)
+    val description = stringResource(R.string.business_chart_accessibility, counts.sum(), counts.maxOrNull() ?: 0)
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().height(150.dp)) {
+            // Направляющие: верх, середина и основание шкалы.
+            Column(Modifier.fillMaxSize().padding(top = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                repeat(3) { index ->
+                    HorizontalDivider(color = if (index == 2) cs.outlineVariant else cs.outlineVariant.copy(alpha = .45f))
+                }
+            }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                counts.forEachIndexed { index, count ->
+                    val today = index == counts.lastIndex
+                    val share by androidx.compose.animation.core.animateFloatAsState(if (count == 0) 0f else (count.toFloat() / max).coerceAtLeast(0.1f),
+                        label = "bar")
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (count > 0) count.toString() else "", Modifier.height(18.dp), style = MaterialTheme.typography.labelMedium,
+                            color = if (today) cs.primary else cs.onSurfaceVariant)
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                            if (count == 0) Box(Modifier.padding(bottom = 1.dp).size(6.dp).clip(CircleShape).background(cs.outlineVariant))
+                            else Box(Modifier.fillMaxWidth(.62f).fillMaxHeight(share)
+                                .clip(RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    if (today) listOf(cs.primary, cs.primary.copy(alpha = .78f)) else listOf(cs.primary.copy(alpha = .42f), cs.primary.copy(alpha = .24f)))))
+                        }
+                    }
+                }
+            }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            labels.forEachIndexed { index, label ->
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                    color = if (index == labels.lastIndex) cs.primary else cs.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
+            }
+        }
+        if (counts.sum() == 0) Text(stringResource(R.string.overview_chart_empty), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }
 
@@ -119,11 +298,8 @@ private fun OwnerWashes(
     error: String?,
     onAddWash: () -> Unit,
     onSection: (OwnerSection) -> Unit,
-    onBack: () -> Unit,
     onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit,
     onActivateNetwork: (String, () -> Unit) -> Unit,
-    onCreateInvoice: (NetworkPeriod, (NetworkInvoice) -> Unit) -> Unit,
-    onMessage: (String) -> Unit,
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit,
     onRemoveWashCover: (String) -> Unit,
     onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit,
@@ -133,19 +309,16 @@ private fun OwnerWashes(
     var networkSheet by rememberSaveable { mutableStateOf(false) }
     var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCoverRemoval by rememberSaveable { mutableStateOf<String?>(null) }
-    var invoice by remember { mutableStateOf<NetworkInvoice?>(null) }
-    var invoicePeriod by rememberSaveable { mutableStateOf(NetworkPeriod.MONTH) }
-    val context = LocalContext.current
     // Удаление обложки — отдельное действие; запускаем его после того, как сохранение профиля завершилось.
     LaunchedEffect(loading, pendingCoverRemoval) {
         val id = pendingCoverRemoval
         if (!loading && id != null) { pendingCoverRemoval = null; onRemoveWashCover(id) }
     }
     val applications = snapshot.washApplications.filter { it.existingOwnerId == ownerId }.sortedByDescending { it.createdAt }
-    val network = snapshot.networks.find { it.ownerId == ownerId && it.isActiveAt(System.currentTimeMillis()) }
+    val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
     val publishedCount = washes.count { it.published }
     Column(Modifier.fillMaxSize()) {
-        LwHeader(stringResource(R.string.business_washes), subtitle = stringResource(R.string.business_washes_description), onBack = onBack,
+        LwHeader(stringResource(R.string.business_washes), subtitle = stringResource(R.string.business_washes_description),
             actions = { LwIconButton(Icons.Rounded.Add, stringResource(R.string.business_add_wash), onAddWash, container = MaterialTheme.colorScheme.primary, tint = MaterialTheme.colorScheme.onPrimary) })
         LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (washes.isEmpty()) item { LwEmptyState(Icons.Rounded.LocalCarWash, stringResource(R.string.business_no_washes), action = stringResource(R.string.business_add_wash), onAction = onAddWash) }
@@ -201,16 +374,10 @@ private fun OwnerWashes(
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (network != null) {
-                        val total = networkInvoicePrice(publishedCount, invoicePeriod)
-                        LwSegmented(listOf(NetworkPeriod.MONTH to stringResource(R.string.business_network_invoice_month, money(networkMonthlyPrice(publishedCount))),
-                            NetworkPeriod.YEAR to stringResource(R.string.business_network_invoice_year, money(networkMonthlyPrice(publishedCount) * 10))), invoicePeriod, { invoicePeriod = it })
-                        Text(if (publishedCount == 1) stringResource(R.string.business_network_calc_single) else stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
-                        LwButton(stringResource(R.string.business_network_invoice_create), { onCreateInvoice(invoicePeriod) { invoice = it } }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
-                    } else if (publishedCount >= 1) {
-                        val total = networkMonthlyPrice(publishedCount)
-                        Text(if (publishedCount == 1) stringResource(R.string.business_network_calc_single) else stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
-                        LwButton(stringResource(R.string.business_network_trial_activate), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
+                    if (network == null && publishedCount >= 2) {
+                        val total = 1999 + 999 * (publishedCount - 1)
+                        Text(stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
+                        LwButton(stringResource(R.string.business_network_activate, money(total)), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
                     }
                 }
             }
@@ -257,19 +424,6 @@ private fun OwnerWashes(
             LwErrorText(error)
             LwButton(stringResource(R.string.business_network_confirm), { onActivateNetwork(name.trim()) { networkSheet = false } }, Modifier.fillMaxWidth(),
                 enabled = name.trim().length >= 2, loading = loading)
-        }
-    }
-    invoice?.let { current ->
-        LwSheet({ invoice = null }) {
-            LwSheetTitle(stringResource(R.string.business_network_invoice_title), stringResource(R.string.business_network_invoice_body, current.id, money(current.amount)), Icons.Rounded.Receipt)
-            Text(stringResource(R.string.business_network_invoice_email_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LwButton(stringResource(R.string.business_network_invoice_email), {
-                val subject = android.net.Uri.encode("Заявка на счёт ${current.id} · LanWash")
-                val body = android.net.Uri.encode("Здравствуйте! Прошу реквизиты для оплаты тарифа «Сеть».\n\nСеть: ${network?.name.orEmpty()}\nЗаявка: ${current.id}\nСумма: ${current.amount} ₽\nМоек: ${current.washCount}")
-                runCatching {
-                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:support@lanwash.ru?subject=$subject&body=$body")))
-                }.onFailure { onMessage(context.getString(R.string.business_network_invoice_email_error)) }
-            }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Mail)
         }
     }
 }
@@ -522,7 +676,7 @@ private fun EmployeeSheet(washes: List<Wash>, loading: Boolean, error: String?, 
 // ---------------------------- Клиенты ----------------------------
 
 @Composable
-private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit, onBack: () -> Unit) {
+private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val now = rememberAppNow()
     val minute = now / 60_000
@@ -539,7 +693,7 @@ private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wa
     }
     val visible = rows.filter { query.isBlank() || it.user.name.contains(query, true) || it.user.phone.contains(query.filter(Char::isDigit).ifBlank { query }) }
     Column(Modifier.fillMaxSize()) {
-        LwHeader(stringResource(R.string.business_clients), subtitle = stringResource(R.string.business_clients_count, rows.size), onBack = onBack)
+        LwHeader(stringResource(R.string.business_clients), subtitle = stringResource(R.string.business_clients_count, rows.size))
         LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 LwCard(onClick = { onSection(OwnerSection.LOYALTY) }, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {

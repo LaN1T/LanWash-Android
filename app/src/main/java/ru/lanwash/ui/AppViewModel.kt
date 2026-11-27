@@ -16,7 +16,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AppViewModel @Inject constructor(private val repository: LanWashRepository, private val reminders: ReminderCoordinator) : ViewModel() {
-    val backend: LanWashRepository get() = repository
     val state = repository.snapshot.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSnapshot())
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()

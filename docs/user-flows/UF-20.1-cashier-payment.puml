@@ -10,7 +10,7 @@ skinparam ActivityDiamondBorderColor #C77800
 skinparam SwimlaneTitleFontStyle bold
 skinparam NoteBackgroundColor #F5F6F8
 skinparam NoteBorderColor #9AA3B2
-title UF-20.1 · Кассир: записи, заезд, QR и подтверждение оплаты
+title UF-20.1 · Кассир: записи на сегодня, QR и подтверждение оплаты
 |Кассир|
 start
 floating note left: **Предусловия**\n• у клиента запись сегодня в «Чистый город · Арбат»\n• кассир этой мойки открыл сканер
@@ -24,7 +24,7 @@ endif
 |Кассир|
 :Сканирует QR клиента;
 |Система|
-if (lanwash:booking и запись\nпринадлежит этой мойке?) then (нет)
+if (lanwash:booking|client и запись\nсегодня в этой мойке?) then (нет)
   :«Этот QR не относится\nк выбранной мойке или записи»;
   stop
 else (да)

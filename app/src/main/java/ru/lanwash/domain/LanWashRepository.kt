@@ -82,17 +82,6 @@ interface LanWashRepository {
     /** Пустой subscriptionId возвращает запись к оплате на мойке. */
     suspend fun useSubscription(appointmentId: String, subscriptionId: String): Appointment
     suspend fun activateNetwork(name: String): WashNetwork
-    suspend fun createNetworkInvoice(period: NetworkPeriod): NetworkInvoice
-    suspend fun schedule(washId: String, from: String, to: String): ScheduleResponse
-    suspend fun scheduleClient(washId: String, phone: String): ScheduleClientResponse
-    suspend fun createManagedAppointment(washId: String, clientId: String, carId: String, serviceIds: List<String>, startAt: Long, post: Int): Appointment
-    suspend fun rescheduleAppointment(appointmentId: String, startAt: Long, post: Int): Appointment
-    suspend fun setAvailability(employeeId: String, day: String, status: AvailabilityStatus, startMinute: Int?, endMinute: Int?, note: String): EmployeeAvailability
-    suspend fun deleteAvailability(employeeId: String, day: String)
-    suspend fun ownerReviews(): List<Review>
-    suspend fun replyReview(reviewId: String, text: String): Review
-    suspend fun networkInvoices(): List<NetworkInvoice>
-    suspend fun markNetworkInvoicePaid(invoiceId: String): NetworkInvoice
     suspend fun exportOperationsCsv(): String
     /**
      * История старше снимка: сервер отдаёт в снимке последний год (не больше 1000 записей), более старое — страницами.

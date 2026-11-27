@@ -53,10 +53,6 @@
                 <data android:scheme="${applicationId}" android:host="payment" />
             </intent-filter>
         </activity>
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files"
-            android:exported="false" android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
-        </provider>
         <!-- WorkManager настраивается в LanWashApplication (Configuration.Provider): задачи напоминаний,
              поставленные версиями по 1.4, хранят старое имя класса Worker. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"

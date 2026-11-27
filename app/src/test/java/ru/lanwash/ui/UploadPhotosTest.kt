@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import ru.lanwash.data.media.UploadPhotos
-import ru.lanwash.data.media.writeUploadJpeg
+import ru.lanwash.ui.components.UploadPhotos
+import ru.lanwash.ui.components.writeUploadJpeg
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28])

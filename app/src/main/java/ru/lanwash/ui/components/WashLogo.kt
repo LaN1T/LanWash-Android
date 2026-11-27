@@ -12,7 +12,6 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import ru.lanwash.data.media.MediaFiles
 
 suspend fun copyImageToAppStorage(context: Context, directory: String, uri: Uri): String = withContext(Dispatchers.IO) {
     val dir = File(context.filesDir, directory)
