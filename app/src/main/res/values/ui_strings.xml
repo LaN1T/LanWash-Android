@@ -142,6 +142,9 @@
 
     <!-- QR и сканер -->
     <string name="ui_brightness_note">Яркость экрана поднята, чтобы сканер прочитал код с первого раза.</string>
+    <string name="ui_morning">Утро</string>
+    <string name="ui_daytime">День</string>
+    <string name="ui_evening">Вечер</string>
 
     <!-- Касса -->
     <string name="ui_today_at">Сегодня · %1$s</string>

@@ -46,7 +46,7 @@ fun VisitsScreen(
     onCancelBooking: (String, () -> Unit) -> Unit,
     onQr: (String) -> Unit,
     onMap: () -> Unit,
-    onRepeat: (String) -> Unit,
+    onRepeat: (String, Appointment?) -> Unit,
     onWallet: () -> Unit,
     onUseSubscription: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
     onSubmitReview: ((String, Int, String, () -> Unit) -> Unit)? = null,
@@ -117,7 +117,7 @@ fun VisitsScreen(
                     LwGroup {
                         entries.forEachIndexed { index, entry ->
                             if (index > 0) LwDivider()
-                            HistoryRow(snapshot, entry, onOpen = { entry.appointment?.let { detailId = it.id } }, onRepeat = { onRepeat(entry.washId) })
+                            HistoryRow(snapshot, entry, onOpen = { entry.appointment?.let { detailId = it.id } }, onRepeat = { onRepeat(entry.washId, entry.appointment) })
                         }
                     }
                 }
@@ -152,7 +152,7 @@ fun VisitsScreen(
             onCancel = { detailId = null; cancelId = appointment.id },
             onPayWithSubscription = { detailId = null; subscriptionAppointmentId = appointment.id },
             onPayAtWash = { onUseSubscription(appointment.id, "") { detailId = null } },
-            onRepeat = { detailId = null; onRepeat(appointment.washId) },
+            onRepeat = { detailId = null; onRepeat(appointment.washId, appointment) },
             onRate = if (onSubmitReview != null && appointment.status == AppointmentStatus.COMPLETED) {
                 { detailId = null; reviewWashId = appointment.washId } } else null)
     }
@@ -301,7 +301,7 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
             titleMaxLines = 1,
             subtitleMaxLines = 1,
             below = {
-                RowMeta({ appointment?.let { AppointmentBadge(it.status, it.cancelReason) } ?: LwStatus(stringResource(R.string.ui_receipt_badge), Tone.BRAND, icon = Icons.Rounded.Receipt) },
+                RowMeta({ appointment?.let { AppointmentBadge(it.status, it.cancelReason, shortNoShow = true) } ?: LwStatus(stringResource(R.string.ui_receipt_badge), Tone.BRAND, icon = Icons.Rounded.Receipt) },
                     if (cancelled) null else money(paid), cashback)
             },
         )
@@ -311,6 +311,7 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppointmentSheet(
     snapshot: AppSnapshot,
@@ -337,12 +338,12 @@ private fun AppointmentSheet(
         usable.any { appointment.total in 1..it.maxVisitTotal }
     val hasSubscription = usable.isNotEmpty()
     LwSheet(onDismiss, locked = loading) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(relativeDayTime(appointment.startAt), style = MaterialTheme.typography.headlineSmall)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
+                Text(relativeDayTime(appointment.startAt), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                 Text(wash?.name.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            AppointmentBadge(appointment.status, appointment.cancelReason)
+            if (appointment.cancelReason != CancelReason.NO_SHOW) AppointmentBadge(appointment.status, appointment.cancelReason, shortNoShow = true)
         }
         if (appointment.status == AppointmentStatus.CANCELLED && appointment.cancelReason == CancelReason.NO_SHOW)
             LwNote(stringResource(R.string.cancel_reason_no_show) + ". " + stringResource(R.string.ui_cancel_bonus_released), tone = Tone.WARNING, icon = Icons.Rounded.Info)
@@ -376,13 +377,14 @@ private fun AppointmentSheet(
 }
 
 @Composable
-internal fun AppointmentBadge(status: AppointmentStatus, cancelReason: String = "") {
+internal fun AppointmentBadge(status: AppointmentStatus, cancelReason: String = "", shortNoShow: Boolean = false) {
     when (status) {
         AppointmentStatus.EXPECTED -> LwStatus(stringResource(R.string.client_status_expected), Tone.WARNING, icon = Icons.Rounded.Schedule)
         AppointmentStatus.COMPLETED -> LwStatus(stringResource(R.string.client_status_done), Tone.SUCCESS, icon = Icons.Rounded.Check)
         // Причина видна прямо в истории: неявка, отмена клиентом или мойкой.
         AppointmentStatus.CANCELLED -> when (cancelReason) {
-            CancelReason.NO_SHOW -> LwStatus(stringResource(R.string.cancel_reason_no_show), Tone.ERROR, icon = Icons.Rounded.TimerOff)
+            CancelReason.NO_SHOW -> if (shortNoShow) LwStatus("Опоздание", Tone.ERROR, icon = Icons.Rounded.TimerOff)
+                else LwStatus(stringResource(R.string.cancel_reason_no_show), Tone.ERROR, icon = Icons.Rounded.TimerOff)
             CancelReason.CLIENT -> LwStatus(stringResource(R.string.cancel_reason_client), Tone.NEUTRAL, icon = Icons.Rounded.Close)
             CancelReason.WASH -> LwStatus(stringResource(R.string.cancel_reason_wash), Tone.NEUTRAL, icon = Icons.Rounded.Close)
             CancelReason.EXPIRED -> LwStatus(stringResource(R.string.cancel_reason_expired), Tone.NEUTRAL, icon = Icons.Rounded.Close)

@@ -23,7 +23,7 @@
 
 ## Готовые сборки
 
-**[Скачать LanWash 1.5.0](https://github.com/LaN1T/LanWash-Android/releases/tag/v1.5.0)**
+**[Скачать LanWash 1.5.1](https://github.com/LaN1T/LanWash-Android/releases/tag/v1.5.1)**
 
 В релизе доступны APK для установки на телефон и AAB для RuStore.
 

@@ -1,7 +1,6 @@
 package ru.lanwash.ui.session
 
 import android.graphics.Bitmap
-import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
@@ -81,14 +81,22 @@ fun QrScreen(snapshot: AppSnapshot, appointmentId: String?, onBack: () -> Unit, 
             }
         }
     }
-    // Кассиру проще считать код с яркого экрана: поднимаем яркость, пока QR открыт.
+    // Яркость нужна только на видимом QR. При выходе и сворачивании возвращаем системную настройку.
     val activity = LocalActivity.current
-    DisposableEffect(activity) {
+    DisposableEffect(activity, owner) {
         val window = activity?.window
-        val previous = window?.attributes?.screenBrightness
-        window?.let { it.attributes = it.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL } }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> window?.let(QrBrightness::boost)
+                Lifecycle.Event.ON_STOP -> window?.let(QrBrightness::restore)
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        window?.let(QrBrightness::boost)
         onDispose {
-            window?.let { w -> w.attributes = w.attributes.apply { screenBrightness = previous ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
+            owner.lifecycle.removeObserver(observer)
+            window?.let(QrBrightness::restore)
         }
     }
     Column(Modifier.fillMaxSize()) {

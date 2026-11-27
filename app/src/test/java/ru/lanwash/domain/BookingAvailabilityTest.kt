@@ -44,5 +44,19 @@ class BookingAvailabilityTest {
         assertEquals(2, data.freePosts(wash, at(15)))
     }
 
+    @Test fun slotsAreOfferedEveryFifteenMinutes() {
+        val slots = BookingAvailability.availableSlots(snapshot(emptyList()), "wash", day, listOf("service"), at(8), zone)
+        assertEquals(51, slots.size)
+        assertEquals(at(9, 30), slots[5])
+        assertEquals(at(20, 45), slots.last())
+    }
 
+    @Test fun slotsAreGroupedIntoMorningDayAndEvening() {
+        val groups = BookingTimeGroups.group(listOf(at(9), at(11, 45), at(12), at(17, 45), at(18)), zone)
+        assertEquals(2, groups.getValue(BookingTimeGroup.MORNING).size)
+        assertEquals(2, groups.getValue(BookingTimeGroup.DAY).size)
+        assertEquals(1, groups.getValue(BookingTimeGroup.EVENING).size)
+    }
+
+    private fun at(hour: Int, minute: Int) = day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 }

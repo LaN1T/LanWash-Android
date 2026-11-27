@@ -111,6 +111,7 @@ jobs:
           path: |
             app/build/outputs/apk/client/release/*.apk
             app/build/outputs/bundle/clientRelease/*.aab
+          retention-days: 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.api.outputs.ready == 'true'
         with:
@@ -118,6 +119,7 @@ jobs:
           path: |
             app/build/outputs/apk/business/release/*.apk
             app/build/outputs/bundle/businessRelease/*.aab
+          retention-days: 1
 
   publish:
     needs: build
@@ -132,20 +134,27 @@ jobs:
         include:
           - edition: client
             package: ru.lanwash.app
-          - edition: business
-            package: ru.lanwash.business
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: lanwash-${{ matrix.edition }}-release
           path: release
+      - name: Текст обновления
+        env:
+          GITHUB_HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          if [[ -n "$GITHUB_HEAD_COMMIT_MESSAGE" ]]; then
+            message="$GITHUB_HEAD_COMMIT_MESSAGE"
+          else
+            message="$(git log -1 --pretty=%B)"
+          fi
+          echo "WHATS_NEW=$message" >> "$GITHUB_ENV"
       - name: Публикация в RuStore
         env:
           RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
           RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
           RUSTORE_PACKAGE: ${{ matrix.package }}
-          WHATS_NEW: ${{ github.event.head_commit.message }}
         run: |
           if [[ -z "$RUSTORE_KEY_ID" || -z "$RUSTORE_PRIVATE_KEY" ]]; then
             echo "::warning::RUSTORE_KEY_ID / RUSTORE_PRIVATE_KEY не заданы — публикация пропущена. AAB лежит в артефакте lanwash-${{ matrix.edition }}-release."

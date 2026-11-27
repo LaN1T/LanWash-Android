@@ -19,7 +19,6 @@
     <string name="client_role_owner">Владелец</string>
     <string name="client_role_employee">Сотрудник</string>
     <string name="client_role_admin">Администратор</string>
-    <string name="client_data_on_server">Аккаунт и записи хранятся на сервере LanWash</string>
     <string name="client_loading">Подождите…</string>
     <string name="client_password_empty">Придумайте пароль</string>
     <string name="client_password_weak">Слабый пароль</string>

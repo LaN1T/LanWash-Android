@@ -65,6 +65,7 @@ fun MapScreen(
     onToggleFavorite: (String) -> Unit = {},
     onQr: (String) -> Unit = {},
     onVisits: () -> Unit = {},
+    bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val now = rememberAppNow()
     val mapAvailable = BuildConfig.MAPKIT_API_KEY.isNotBlank()
@@ -147,7 +148,7 @@ fun MapScreen(
     var headerHeight by remember { mutableStateOf(140.dp + if (upcoming != null) 72.dp else 0.dp) }
     Box(Modifier.fillMaxSize()) {
         if (listMode || !mapAvailable) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 24.dp),
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 4.dp, bottom = 24.dp + bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (snapshot.washes.any { it.published }) item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -185,7 +186,7 @@ fun MapScreen(
                     withLocation { controller.moveToUserLocation() }
                 }
             }
-            Column(Modifier.align(Alignment.BottomCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AnimatedVisibility(selected != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     selected?.let { wash ->
                         WashCard(wash, snapshot.rulesFor(wash.ownerId), wash.id in favoriteWashIds, { onToggleFavorite(wash.id) }, { onWash(wash.id) }, { onBook(wash.id) }, floating = true)

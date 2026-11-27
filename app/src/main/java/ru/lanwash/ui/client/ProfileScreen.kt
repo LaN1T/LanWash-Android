@@ -135,8 +135,6 @@ fun ProfileScreen(
                 LwListRow(stringResource(R.string.client_logout), icon = Icons.AutoMirrored.Rounded.Logout, tone = Tone.ERROR,
                     titleColor = MaterialTheme.colorScheme.error, onClick = { logoutSheet = true }, enabled = !loading, trailing = {})
             }
-            Text(stringResource(R.string.client_data_on_server), Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 

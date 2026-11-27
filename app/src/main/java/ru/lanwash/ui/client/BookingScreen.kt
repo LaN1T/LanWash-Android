@@ -44,6 +44,7 @@ fun BookingScreen(
     snapshot: AppSnapshot,
     washId: String,
     createdBookingId: String? = null,
+    repeatAppointment: Appointment? = null,
     error: String? = null,
     loading: Boolean = false,
     onBack: () -> Unit,
@@ -66,10 +67,11 @@ fun BookingScreen(
     val services = remember(snapshot, washId) { snapshot.services.filter { it.washId == washId && it.enabled } }
     val baseServices = remember(services) { services.filter { !it.extra } }
     val extras = remember(services) { services.filter { it.extra } }
-    var step by rememberSaveable(washId) { mutableIntStateOf(0) }
-    var carId by rememberSaveable(washId) { mutableStateOf(cars.firstOrNull()?.id.orEmpty()) }
-    var serviceId by rememberSaveable(washId) { mutableStateOf(baseServices.firstOrNull()?.id.orEmpty()) }
-    var extraIds by rememberSaveable(washId) { mutableStateOf(listOf<String>()) }
+    val repeatSelection = repeatAppointment?.let { bookingRepeatSelection(it.carId, it.serviceIds, services) }
+    var step by rememberSaveable(washId, repeatAppointment?.id) { mutableIntStateOf(0) }
+    var carId by rememberSaveable(washId, repeatAppointment?.id) { mutableStateOf(repeatSelection?.carId ?: cars.firstOrNull()?.id.orEmpty()) }
+    var serviceId by rememberSaveable(washId, repeatAppointment?.id) { mutableStateOf(repeatSelection?.serviceId ?: baseServices.firstOrNull()?.id.orEmpty()) }
+    var extraIds by rememberSaveable(washId, repeatAppointment?.id) { mutableStateOf(repeatSelection?.extraIds.orEmpty()) }
     var dayEpoch by rememberSaveable(washId) { mutableLongStateOf(LocalDate.now(WashTime.zone).toEpochDay()) }
     var startAt by rememberSaveable(washId) { mutableLongStateOf(0L) }
     var useBonuses by rememberSaveable(washId) { mutableStateOf(false) }
@@ -165,17 +167,26 @@ fun BookingScreen(
                     }
                     if (slots.isEmpty()) LwNote(stringResource(R.string.ui_no_slots_day), tone = Tone.NEUTRAL, icon = Icons.Rounded.EventBusy)
                     else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        slots.chunked(4).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { slot ->
-                                    val on = slot == startAt
-                                    Surface(onClick = { startAt = slot }, enabled = !loading, modifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = on },
-                                        shape = RoundedCornerShape(16.dp), color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                        contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) {
-                                        Box(contentAlignment = Alignment.Center) { Text(clientTime(slot), style = MaterialTheme.typography.titleSmall) }
+                        BookingTimeGroups.group(slots, WashTime.zone).forEach { (group, groupSlots) ->
+                            if (groupSlots.isNotEmpty()) {
+                                LwSectionTitle(stringResource(when (group) {
+                                    BookingTimeGroup.MORNING -> R.string.ui_morning
+                                    BookingTimeGroup.DAY -> R.string.ui_daytime
+                                    BookingTimeGroup.EVENING -> R.string.ui_evening
+                                }))
+                                groupSlots.chunked(4).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { slot ->
+                                            val on = slot == startAt
+                                            Surface(onClick = { startAt = slot }, enabled = !loading, modifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = on },
+                                                shape = RoundedCornerShape(16.dp), color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                                contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) {
+                                                Box(contentAlignment = Alignment.Center) { Text(clientTime(slot), style = MaterialTheme.typography.titleSmall) }
+                                            }
+                                        }
+                                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
-                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }

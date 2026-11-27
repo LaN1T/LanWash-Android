@@ -281,6 +281,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         if (granted) vm.reconcileReminders()
     }
     var scannedAppointmentId by remember { mutableStateOf<String?>(null) }
+    var repeatAppointment by remember { mutableStateOf<Appointment?>(null) }
     // Личный QR клиента без записи на сегодня — визит без записи.
     var walkInClientId by remember { mutableStateOf<String?>(null) }
     // Суточный код из личного QR: с ним сервер ещё раз проверяет клиента при проведении визита. Только в памяти.
@@ -379,20 +380,23 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         val pulling by vm.pulling.collectAsStateWithLifecycle()
         // Потянуть вниз — обновить данные с сервера (на любом экране со списком).
         @OptIn(ExperimentalMaterial3Api::class)
-        PullToRefreshBox(pulling, vm::pullRefresh, Modifier.padding(padding).consumeWindowInsets(padding)) {
+        PullToRefreshBox(pulling, vm::pullRefresh, Modifier.padding(
+            top = padding.calculateTopPadding(),
+            bottom = if (route == "map") 0.dp else padding.calculateBottomPadding(),
+        ).consumeWindowInsets(padding)) {
             NavHost(nav, startDestination = start) {
-                composable("map") { MapScreen(state, favoriteWashIds, { nav.navigate("wash/$it") }, { id -> vm.resetBooking(); nav.navigate("booking/$id") },
-                    { id -> vm.action { toggleFavorite(id) } }, onQr = { nav.navigate("qr/personal") }, onVisits = { nav.tab("visits") }) }
+                composable("map") { MapScreen(state, favoriteWashIds, { nav.navigate("wash/$it") }, { id -> repeatAppointment = null; vm.resetBooking(); nav.navigate("booking/$id") },
+                    { id -> vm.action { toggleFavorite(id) } }, onQr = { nav.navigate("qr/personal") }, onVisits = { nav.tab("visits") }, bottomPadding = padding.calculateBottomPadding()) }
                 composable("wash/{washId}") { e ->
                     val id = e.arguments?.getString("washId").orEmpty()
-                    WashScreen(state, id, { nav.popBackStack() }, { vm.resetBooking(); nav.navigate("booking/$id") },
+                    WashScreen(state, id, { nav.popBackStack() }, { repeatAppointment = null; vm.resetBooking(); nav.navigate("booking/$id") },
                         favorite = id in favoriteWashIds, onToggleFavorite = { vm.action { toggleFavorite(id) } }, loadReviews = vm::reviews,
                         onSubmitReview = { rating, text, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.review_thanks)) }) {
                             submitReview(id, rating, text) } }, loading = loading, error = error)
                 }
                 composable("booking/{washId}") { e ->
                     BookingScreen(snapshot = state, washId = e.arguments?.getString("washId").orEmpty(), createdBookingId = bookingId,
-                        error = error, loading = loading, onBack = { nav.popBackStack() },
+                        repeatAppointment = repeatAppointment, error = error, loading = loading, onBack = { repeatAppointment = null; nav.popBackStack() },
                         onSubmit = { washId, carId, services, time, bonus -> vm.book(washId, carId, services, time, bonus) { booking ->
                             val wash = state.washes.find { it.id == booking.washId }
                             val text = Instant.ofEpochMilli(time).atZone(WashTime.zone).format(DateTimeFormatter.ofPattern("dd.MM · HH:mm"))
@@ -404,7 +408,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 composable("visits") {
                     VisitsScreen(state, onCancelBooking = { id, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_booking_cancelled)) }) { cancelAppointment(id); VisitReminder.cancel(context, id) } },
                         onQr = { nav.navigate("qr/$it") }, onMap = { nav.tab("map") },
-                        onRepeat = { washId -> vm.resetBooking(); nav.navigate("booking/$washId") },
+                        onRepeat = { washId, appointment -> repeatAppointment = appointment; vm.resetBooking(); nav.navigate("booking/$washId") },
                         onWallet = { nav.tab("wallet") },
                         onUseSubscription = { id, subscription, success -> vm.action(onSuccess = success) { useSubscription(id, subscription) } },
                         onSubmitReview = { washId, rating, text, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.review_thanks)) }) {

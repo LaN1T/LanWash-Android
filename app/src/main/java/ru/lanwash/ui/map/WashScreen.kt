@@ -119,7 +119,7 @@ fun WashScreen(
                     LwGroup {
                         base.forEachIndexed { index, service ->
                             if (index > 0) LwDivider()
-                            ServiceRow(service, onBook)
+                            ServiceRow(service)
                         }
                     }
                 }
@@ -128,7 +128,7 @@ fun WashScreen(
                     LwGroup {
                         extras.forEachIndexed { index, service ->
                             if (index > 0) LwDivider()
-                            ServiceRow(service, onBook)
+                            ServiceRow(service)
                         }
                     }
                 }
@@ -165,11 +165,10 @@ private fun InfoTile(icon: androidx.compose.ui.graphics.vector.ImageVector, valu
 }
 
 @Composable
-private fun ServiceRow(service: Service, onBook: () -> Unit) {
+private fun ServiceRow(service: Service) {
     LwListRow(service.name,
         subtitle = listOf(durationText(service.durationMinutes), service.description).filter { it.isNotBlank() }.joinToString(" · "),
-        icon = if (service.extra) Icons.Rounded.AddCircleOutline else Icons.Rounded.WaterDrop, tone = if (service.extra) Tone.NEUTRAL else Tone.BRAND,
-        onClick = onBook,
+        icon = if (service.extra) Icons.Rounded.AutoAwesome else Icons.Rounded.WaterDrop, tone = if (service.extra) Tone.NEUTRAL else Tone.BRAND,
         trailing = { Text((if (service.extra) "+" else "") + money(service.price), style = MaterialTheme.typography.titleMedium) })
 }
 

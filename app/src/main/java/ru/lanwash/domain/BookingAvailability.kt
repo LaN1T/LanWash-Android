@@ -28,7 +28,7 @@ object BookingAvailability {
         if (selected.count { !it.extra } != 1 || selected.size != serviceIds.distinct().size) return emptyList()
         val duration = selected.sumOf { it.durationMinutes }
         val closesAt = day.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
-        return (8 until 22).map { hour -> day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli() }
+        return (0 until 56).map { quarter -> day.atTime(8, 0).plusMinutes(quarter * 15L).atZone(zone).toInstant().toEpochMilli() }
             .filter { start ->
                 start > now && start + duration * 60_000L <= closesAt &&
                     availablePost(snapshot, wash, start, duration) != null

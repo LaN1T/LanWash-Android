@@ -34,7 +34,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.*
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.lanwash.Edition
 import ru.lanwash.R
@@ -121,8 +120,6 @@ fun AuthScreen(
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
                 }
             }
-            Text(stringResource(R.string.client_data_on_server), Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
