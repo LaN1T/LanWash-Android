@@ -149,7 +149,11 @@ jobs:
           else
             message="$(git log -1 --pretty=%B)"
           fi
-          echo "WHATS_NEW=$message" >> "$GITHUB_ENV"
+          {
+            echo 'WHATS_NEW<<LANWASH_WHATS_NEW'
+            printf '%s\n' "$message"
+            echo 'LANWASH_WHATS_NEW'
+          } >> "$GITHUB_ENV"
       - name: Публикация в RuStore
         env:
           RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
