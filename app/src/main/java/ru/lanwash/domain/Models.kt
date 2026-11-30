@@ -55,6 +55,9 @@ data class Review(
     val text: String,
     /** Заполнен только у собственного отзыва клиента: по нему приложение предлагает отзыв изменить. */
     val userId: String? = null,
+    val replyText: String = "",
+    val replyAt: Long? = null,
+    val replyBy: String = "",
 )
 
 @Serializable

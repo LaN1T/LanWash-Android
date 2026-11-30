@@ -26,6 +26,16 @@ class BookingAvailabilityTest {
         assertFalse(at(14) in BookingAvailability.availableSlots(data, "wash", day, listOf("service"), at(8), zone))
         assertTrue(at(15) in BookingAvailability.availableSlots(data, "wash", day, listOf("service"), at(8), zone))
     }
+    @Test fun staggeredHourVisitsBlockEveryOverlappingQuarterOnlyOnTheirPosts() {
+        val first = booking("first", 1).copy(durationMinutes = 60)
+        val second = booking("second", 2).copy(startAt = at(13, 15), durationMinutes = 60)
+        val data = snapshot(listOf(first, second))
+
+        assertNull(BookingAvailability.availablePost(data, wash, at(13, 15), 60))
+        assertEquals(1, BookingAvailability.availablePost(data, wash, at(14), 60))
+        assertEquals(1, BookingAvailability.availablePost(data, wash, at(14, 15), 60))
+    }
+
     @Test fun cancelledBookingFreesItsPost() {
         val data = snapshot(listOf(booking("one", 1, AppointmentStatus.CANCELLED), booking("two", 2)))
         assertEquals(1, BookingAvailability.availablePost(data, wash, at(13), 70))

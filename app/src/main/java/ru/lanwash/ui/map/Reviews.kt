@@ -146,6 +146,12 @@ private fun ReviewCard(review: Review, mine: Boolean = false) {
         if (overflows || expanded) Text(stringResource(if (expanded) R.string.ui_reviews_less else R.string.ui_reviews_more),
             Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { expanded = !expanded }.padding(vertical = 6.dp),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        if (review.replyText.isNotBlank()) {
+            LwCard(color = MaterialTheme.colorScheme.secondaryContainer, spacing = 4.dp) {
+                Text(stringResource(R.string.review_owner_reply), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(review.replyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
     }
 }
 

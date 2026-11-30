@@ -36,8 +36,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // CI передаёт -PversionCode (номер запуска workflow) и -PversionName (из тега vX.Y.Z); локально — значения ниже.
-        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 6
-        versionName = providers.gradleProperty("versionName").orNull ?: "1.5.1"
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 7
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "MAPKIT_API_KEY", "\"$mapkitApiKey\"")
     }

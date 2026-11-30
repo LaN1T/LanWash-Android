@@ -198,17 +198,21 @@ private fun destinations(role: Role) = when (role) {
     )
     Role.OWNER -> listOf(
         Destination("dashboard", R.string.nav_dashboard, Icons.Outlined.Insights, Icons.Rounded.Insights),
+        Destination("schedule", R.string.nav_schedule, Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
         Destination("manage", R.string.nav_manage, Icons.Outlined.Settings, Icons.Rounded.Settings),
         Destination("profile", R.string.nav_profile, Icons.Outlined.Person, Icons.Rounded.Person),
     )
     Role.EMPLOYEE -> listOf(
         Destination("employee", R.string.nav_today, Icons.Outlined.Today, Icons.Rounded.Today),
+        Destination("schedule", R.string.nav_schedule, Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
         Destination("receipts", R.string.nav_receipts, Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
         Destination("profile", R.string.nav_profile, Icons.Outlined.Person, Icons.Rounded.Person),
     )
     Role.ADMIN -> listOf(
         Destination("applications", R.string.nav_applications, Icons.Outlined.Inventory2, Icons.Rounded.Inventory2),
         Destination("platform", R.string.nav_washes, Icons.Outlined.LocalCarWash, Icons.Rounded.LocalCarWash),
+        Destination("schedule", R.string.nav_schedule, Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
+        Destination("invoices", R.string.nav_invoices, Icons.AutoMirrored.Outlined.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong),
         Destination("complaints", R.string.nav_complaints, Icons.Outlined.Flag, Icons.Rounded.Flag),
         Destination("profile", R.string.nav_profile, Icons.Outlined.Person, Icons.Rounded.Person),
     )
@@ -341,7 +345,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         else -> emptyMap()
     }
     val ownerContent: @Composable (OwnerSection) -> Unit = { section ->
-        OwnerScreen(snapshot = state, section = section,
+        OwnerScreen(snapshot = state, repository = vm.backend, section = section,
             onSection = { next -> when (next) {
                 OwnerSection.OVERVIEW -> nav.tab("dashboard")
                 OwnerSection.MANAGEMENT -> nav.tab("manage")
@@ -365,6 +369,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
             onUpdateServiceInfo = { id, name, description, price, duration, extra, enabled, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description, price, duration, extra, enabled) } },
             onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, onMessage = notify, loading = loading, error = error,
+            onOpenSchedule = { washId, day, staff -> nav.navigate("schedule?wash=${Uri.encode(washId)}&day=$day&staff=$staff") },
             loadOlderOperations = vm::olderOperations)
     }
     Scaffold(
@@ -444,6 +449,11 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                     QrScreen(state, e.arguments?.getString("id").takeUnless { it == "personal" }, { nav.popBackStack() }, pass, vm::loadClientPass)
                 }
                 composable("dashboard") { ownerContent(OwnerSection.OVERVIEW) }
+                composable("schedule?wash={wash}&day={day}&staff={staff}") { e ->
+                    BusinessScheduleScreen(state, vm.backend, notify, initialWashId = e.arguments?.getString("wash"),
+                        initialDay = e.arguments?.getString("day"), initialStaff = e.arguments?.getString("staff") == "true")
+                }
+                composable("invoices") { AdminInvoicesScreen(state, vm.backend, notify) }
                 composable("manage") { ownerContent(OwnerSection.MANAGEMENT) }
                 composable("washes") { ownerContent(OwnerSection.WASHES) }
                 composable("clients") { ownerContent(OwnerSection.CLIENTS) }

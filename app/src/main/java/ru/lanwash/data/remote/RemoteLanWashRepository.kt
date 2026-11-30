@@ -543,6 +543,40 @@ class RemoteLanWashRepository @Inject constructor(
     override suspend fun createNetworkInvoice(period: NetworkPeriod): NetworkInvoice =
         call { api.post("/v1/network-invoices", body { put("period", period.name) }) }
 
+    override suspend fun schedule(washId: String, from: String, to: String): ScheduleResponse =
+        call { api.get("/v1/washes/$washId/schedule?from=$from&to=$to") }
+
+    override suspend fun scheduleClient(washId: String, phone: String): ScheduleClientResponse =
+        call { api.get("/v1/washes/$washId/clients?phone=${java.net.URLEncoder.encode(phone, "UTF-8")}") }
+
+    override suspend fun createManagedAppointment(washId: String, clientId: String, carId: String, serviceIds: List<String>, startAt: Long, post: Int): Appointment =
+        call { api.post("/v1/washes/$washId/appointments", body {
+            put("clientId", clientId); put("carId", carId); put("serviceIds", kotlinx.serialization.json.JsonArray(serviceIds.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            put("startAt", startAt); put("post", post)
+        }) }
+
+    override suspend fun rescheduleAppointment(appointmentId: String, startAt: Long, post: Int): Appointment =
+        call { api.patch("/v1/appointments/$appointmentId/time", body { put("startAt", startAt); put("post", post) }) }
+
+    override suspend fun setAvailability(employeeId: String, day: String, status: AvailabilityStatus, startMinute: Int?, endMinute: Int?, note: String): EmployeeAvailability =
+        call { api.put("/v1/employees/$employeeId/availability", body {
+            put("day", day); put("status", status.name); put("startMinute", startMinute); put("endMinute", endMinute); put("note", note)
+        }) }
+
+    override suspend fun deleteAvailability(employeeId: String, day: String) {
+        act { api.delete("/v1/employees/$employeeId/availability/$day") }
+    }
+
+    override suspend fun ownerReviews(): List<Review> = call { api.get("/v1/reviews") }
+
+    override suspend fun replyReview(reviewId: String, text: String): Review =
+        call { api.put("/v1/reviews/$reviewId/reply", body { put("text", text) }) }
+
+    override suspend fun networkInvoices(): List<NetworkInvoice> = call { api.get("/v1/network-invoices") }
+
+    override suspend fun markNetworkInvoicePaid(invoiceId: String): NetworkInvoice =
+        call { api.post("/v1/network-invoices/$invoiceId/paid") }
+
     /**
      * Оплата: сервер создаёт платёж, приложение открывает страницу оплаты (ЮKassa или тестовый шлюз),
      * а после возвращения пользователя спрашивает статус. Возвращает id выданного абонемента или сети.
