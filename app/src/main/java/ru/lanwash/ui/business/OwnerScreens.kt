@@ -47,7 +47,7 @@ import ru.lanwash.ui.theme.extendedColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class OwnerSection { OVERVIEW, WASHES, LOYALTY, TEAM, CLIENTS, JOURNAL }
+enum class OwnerSection { OVERVIEW, MANAGEMENT, WASHES, LOYALTY, TEAM, CLIENTS, JOURNAL, BRANDING }
 
 private val journalFilterTypes = listOf(OperationType.PAYMENT, OperationType.CASHBACK, OperationType.SPEND, OperationType.EXPIRED)
 
@@ -61,10 +61,12 @@ fun OwnerScreen(
     onSavePlan: (String?, String, Int, Int, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onEmployeeActive: (String, Boolean) -> Unit,
     onExport: () -> Unit,
+    onMessage: (String) -> Unit = {},
     onBack: () -> Unit = {},
     onAddWash: () -> Unit = {},
     onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _ -> },
     onActivateNetwork: (String, () -> Unit) -> Unit = { _, _ -> },
+    onCreateInvoice: (NetworkPeriod, (NetworkInvoice) -> Unit) -> Unit = { _, _ -> },
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit = { _, _, _, _, _, _ -> },
     onRemoveWashCover: (String) -> Unit = {},
     onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
@@ -77,13 +79,29 @@ fun OwnerScreen(
     val washes = snapshot.washes.filter { it.ownerId == ownerId }
     when (section) {
         OwnerSection.OVERVIEW -> OwnerOverview(snapshot, ownerId, washes, onSection)
+        OwnerSection.MANAGEMENT -> OwnerManagement(onSection)
         OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection,
-            onAddService, onActivateNetwork, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
+            onAddService, onActivateNetwork, onCreateInvoice, onMessage, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
         OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), snapshot.subscriptionPlans.filter { it.ownerId == ownerId }, loading, error, onBack,
             onSavePlan) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
         OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onBack, onAddEmployee, onEmployeeActive)
         OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection)
         OwnerSection.JOURNAL -> OwnerJournal(snapshot, ownerId, onBack, onExport, loadOlderOperations)
+        OwnerSection.BRANDING -> OwnerBrandingScreen(onBack, onMessage)
+    }
+}
+
+@Composable
+private fun OwnerManagement(onSection: (OwnerSection) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        LwHeader(stringResource(R.string.business_management), subtitle = stringResource(R.string.business_management_subtitle))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(ScreenPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NavigationRow(Icons.Rounded.LocalCarWash, stringResource(R.string.business_washes), stringResource(R.string.business_washes_description)) { onSection(OwnerSection.WASHES) }
+            NavigationRow(Icons.Rounded.Groups, stringResource(R.string.business_clients), stringResource(R.string.business_clients_description)) { onSection(OwnerSection.CLIENTS) }
+            NavigationRow(Icons.Rounded.Loyalty, stringResource(R.string.business_loyalty), stringResource(R.string.business_loyalty_description)) { onSection(OwnerSection.LOYALTY) }
+            NavigationRow(Icons.Rounded.Badge, stringResource(R.string.business_team), stringResource(R.string.business_team_description)) { onSection(OwnerSection.TEAM) }
+            NavigationRow(Icons.Rounded.Print, stringResource(R.string.business_branding), stringResource(R.string.business_branding_description)) { onSection(OwnerSection.BRANDING) }
+        }
     }
 }
 
@@ -112,7 +130,7 @@ private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<W
         OverviewData(weekRevenue, weekVisits.size, monthRevenue, completed.map { it.userId }.toSet().size, dates, counts, topServices.map { it.key to it.value },
             snapshot.appointments.count { it.washId in washIds && it.isReservationActive(now) })
     }
-    val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
+    val network = snapshot.networks.find { it.ownerId == ownerId && it.isActiveAt(System.currentTimeMillis()) }
     Column(Modifier.fillMaxSize()) {
     LwHeader(stringResource(R.string.ui_hello, user?.name?.substringBefore(' ').orEmpty()),
         subtitle = network?.let { stringResource(R.string.business_network_active_subtitle, it.name) }
@@ -190,9 +208,7 @@ private fun OwnerOverview(snapshot: AppSnapshot, ownerId: String, washes: List<W
         item { LwSectionTitle(stringResource(R.string.business_management)) }
         item {
             LwGroup {
-                ManageRow(stringResource(R.string.business_loyalty), stringResource(R.string.business_loyalty_description), Icons.Rounded.Loyalty) { onSection(OwnerSection.LOYALTY) }
-                LwDivider()
-                ManageRow(stringResource(R.string.business_team), stringResource(R.string.business_team_description), Icons.Rounded.Groups) { onSection(OwnerSection.TEAM) }
+                ManageRow(stringResource(R.string.business_management), stringResource(R.string.business_management_subtitle), Icons.Rounded.Settings) { onSection(OwnerSection.MANAGEMENT) }
                 LwDivider()
                 ManageRow(stringResource(R.string.business_journal), stringResource(R.string.business_journal_description), Icons.AutoMirrored.Rounded.ListAlt) { onSection(OwnerSection.JOURNAL) }
             }
@@ -300,6 +316,8 @@ private fun OwnerWashes(
     onSection: (OwnerSection) -> Unit,
     onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit,
     onActivateNetwork: (String, () -> Unit) -> Unit,
+    onCreateInvoice: (NetworkPeriod, (NetworkInvoice) -> Unit) -> Unit,
+    onMessage: (String) -> Unit,
     onUpdateWashProfile: (String, String, String, String?, String?, () -> Unit) -> Unit,
     onRemoveWashCover: (String) -> Unit,
     onUpdateServiceInfo: (String, String, String, Int, Int, Boolean, Boolean, () -> Unit) -> Unit,
@@ -309,13 +327,16 @@ private fun OwnerWashes(
     var networkSheet by rememberSaveable { mutableStateOf(false) }
     var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCoverRemoval by rememberSaveable { mutableStateOf<String?>(null) }
+    var invoice by remember { mutableStateOf<NetworkInvoice?>(null) }
+    var invoicePeriod by rememberSaveable { mutableStateOf(NetworkPeriod.MONTH) }
+    val context = LocalContext.current
     // Удаление обложки — отдельное действие; запускаем его после того, как сохранение профиля завершилось.
     LaunchedEffect(loading, pendingCoverRemoval) {
         val id = pendingCoverRemoval
         if (!loading && id != null) { pendingCoverRemoval = null; onRemoveWashCover(id) }
     }
     val applications = snapshot.washApplications.filter { it.existingOwnerId == ownerId }.sortedByDescending { it.createdAt }
-    val network = snapshot.networks.find { it.ownerId == ownerId && it.active }
+    val network = snapshot.networks.find { it.ownerId == ownerId && it.isActiveAt(System.currentTimeMillis()) }
     val publishedCount = washes.count { it.published }
     Column(Modifier.fillMaxSize()) {
         LwHeader(stringResource(R.string.business_washes), subtitle = stringResource(R.string.business_washes_description),
@@ -374,10 +395,16 @@ private fun OwnerWashes(
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (network == null && publishedCount >= 2) {
-                        val total = 1999 + 999 * (publishedCount - 1)
-                        Text(stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
-                        LwButton(stringResource(R.string.business_network_activate, money(total)), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
+                    if (network != null) {
+                        val total = networkInvoicePrice(publishedCount, invoicePeriod)
+                        LwSegmented(listOf(NetworkPeriod.MONTH to stringResource(R.string.business_network_invoice_month, money(networkMonthlyPrice(publishedCount))),
+                            NetworkPeriod.YEAR to stringResource(R.string.business_network_invoice_year, money(networkMonthlyPrice(publishedCount) * 10))), invoicePeriod, { invoicePeriod = it })
+                        Text(if (publishedCount == 1) stringResource(R.string.business_network_calc_single) else stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
+                        LwButton(stringResource(R.string.business_network_invoice_create), { onCreateInvoice(invoicePeriod) { invoice = it } }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
+                    } else if (publishedCount >= 1) {
+                        val total = networkMonthlyPrice(publishedCount)
+                        Text(if (publishedCount == 1) stringResource(R.string.business_network_calc_single) else stringResource(R.string.business_network_calc_value, publishedCount, publishedCount - 1, money(total)), style = MaterialTheme.typography.bodyMedium)
+                        LwButton(stringResource(R.string.business_network_trial_activate), { networkSheet = true }, Modifier.fillMaxWidth(), enabled = !loading, height = 48.dp)
                     }
                 }
             }
@@ -424,6 +451,19 @@ private fun OwnerWashes(
             LwErrorText(error)
             LwButton(stringResource(R.string.business_network_confirm), { onActivateNetwork(name.trim()) { networkSheet = false } }, Modifier.fillMaxWidth(),
                 enabled = name.trim().length >= 2, loading = loading)
+        }
+    }
+    invoice?.let { current ->
+        LwSheet({ invoice = null }) {
+            LwSheetTitle(stringResource(R.string.business_network_invoice_title), stringResource(R.string.business_network_invoice_body, current.id, money(current.amount)), Icons.Rounded.Receipt)
+            Text(stringResource(R.string.business_network_invoice_email_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LwButton(stringResource(R.string.business_network_invoice_email), {
+                val subject = android.net.Uri.encode("Заявка на счёт ${current.id} · LanWash")
+                val body = android.net.Uri.encode("Здравствуйте! Прошу реквизиты для оплаты тарифа «Сеть».\n\nСеть: ${network?.name.orEmpty()}\nЗаявка: ${current.id}\nСумма: ${current.amount} ₽\nМоек: ${current.washCount}")
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:support@lanwash.ru?subject=$subject&body=$body")))
+                }.onFailure { onMessage(context.getString(R.string.business_network_invoice_email_error)) }
+            }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Mail)
         }
     }
 }

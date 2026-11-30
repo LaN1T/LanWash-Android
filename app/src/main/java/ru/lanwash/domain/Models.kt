@@ -328,6 +328,8 @@ data class WashNetwork(
     val washCount: Int,
     val createdAt: Long,
     val active: Boolean = true,
+    val validUntil: Long = 0,
+    val billingPeriod: NetworkPeriod = NetworkPeriod.ONE_TIME,
 )
 
 @Serializable

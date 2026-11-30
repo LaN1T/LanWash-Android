@@ -537,10 +537,11 @@ class RemoteLanWashRepository @Inject constructor(
         return state.value.subscriptions.find { it.id == id } ?: error("Абонемент оплачен и появится в кошельке через минуту")
     }
 
-    override suspend fun activateNetwork(name: String): WashNetwork {
-        val id = pay(body { put("kind", "network"); put("networkName", name) })
-        return state.value.networks.find { it.id == id } ?: error("Оплата прошла, сеть подключится через минуту")
-    }
+    override suspend fun activateNetwork(name: String): WashNetwork =
+        call { api.post("/v1/network", body { put("name", name) }) }
+
+    override suspend fun createNetworkInvoice(period: NetworkPeriod): NetworkInvoice =
+        call { api.post("/v1/network-invoices", body { put("period", period.name) }) }
 
     /**
      * Оплата: сервер создаёт платёж, приложение открывает страницу оплаты (ЮKassa или тестовый шлюз),

@@ -198,8 +198,7 @@ private fun destinations(role: Role) = when (role) {
     )
     Role.OWNER -> listOf(
         Destination("dashboard", R.string.nav_dashboard, Icons.Outlined.Insights, Icons.Rounded.Insights),
-        Destination("washes", R.string.nav_washes, Icons.Outlined.LocalCarWash, Icons.Rounded.LocalCarWash),
-        Destination("clients", R.string.nav_clients, Icons.Outlined.Groups, Icons.Rounded.Groups),
+        Destination("manage", R.string.nav_manage, Icons.Outlined.Settings, Icons.Rounded.Settings),
         Destination("profile", R.string.nav_profile, Icons.Outlined.Person, Icons.Rounded.Person),
     )
     Role.EMPLOYEE -> listOf(
@@ -345,14 +344,16 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
         OwnerScreen(snapshot = state, section = section,
             onSection = { next -> when (next) {
                 OwnerSection.OVERVIEW -> nav.tab("dashboard")
-                OwnerSection.WASHES -> nav.tab("washes")
-                OwnerSection.CLIENTS -> nav.tab("clients")
+                OwnerSection.MANAGEMENT -> nav.tab("manage")
                 else -> nav.navigate("owner/${next.name}")
             } },
             onBack = { nav.popBackStack() },
             onAddWash = { nav.navigate("owner/addWash") },
             onAddService = { washId, name, description, price, duration, extra, success -> vm.action(onSuccess = success) { addService(washId, name, description, price, duration, extra) } },
             onActivateNetwork = { name, success -> vm.action(onSuccess = success) { activateNetwork(name) } },
+            onCreateInvoice = { period, success ->
+                var invoice: NetworkInvoice? = null
+                vm.action(onSuccess = { invoice?.let(success) }) { invoice = createNetworkInvoice(period) } },
             onLoyaltyUpdate = { cashback, maxSpend, days, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) { updateLoyaltyRules(cashback, maxSpend, days) } },
             onSavePlan = { id, title, visits, price, days, cap, active, success -> vm.action(onSuccess = { success(); notify(context.getString(R.string.ui_saved)) }) {
                 saveSubscriptionPlan(id, title, visits, price, days, cap, active) } },
@@ -363,7 +364,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
             onUpdateWashProfile = { washId, description, hours, coverPath, logoPath, success -> vm.action(onSuccess = success) { updateWashProfile(washId, description, hours, coverPath, logoPath) } },
             onRemoveWashCover = { washId -> vm.action { removeWashCover(washId) } },
             onUpdateServiceInfo = { id, name, description, price, duration, extra, enabled, success -> vm.action(onSuccess = success) { updateServiceInfo(id, name, description, price, duration, extra, enabled) } },
-            onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, loading = loading, error = error,
+            onExport = { if (!loading) csvExporter.launch("lanwash-operations.csv") }, onMessage = notify, loading = loading, error = error,
             loadOlderOperations = vm::olderOperations)
     }
     Scaffold(
@@ -443,6 +444,7 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                     QrScreen(state, e.arguments?.getString("id").takeUnless { it == "personal" }, { nav.popBackStack() }, pass, vm::loadClientPass)
                 }
                 composable("dashboard") { ownerContent(OwnerSection.OVERVIEW) }
+                composable("manage") { ownerContent(OwnerSection.MANAGEMENT) }
                 composable("washes") { ownerContent(OwnerSection.WASHES) }
                 composable("clients") { ownerContent(OwnerSection.CLIENTS) }
                 composable("owner/{section}") { e ->
