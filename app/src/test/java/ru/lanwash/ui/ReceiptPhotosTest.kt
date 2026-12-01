@@ -17,8 +17,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import ru.lanwash.data.media.orientReceiptBitmap
-import ru.lanwash.data.media.saveReceiptWithPhoto
+import ru.lanwash.ui.components.orientReceiptBitmap
+import ru.lanwash.ui.components.saveReceiptWithPhoto
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28])

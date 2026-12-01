@@ -35,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.lanwash.R
-import ru.lanwash.data.media.orientReceiptBitmap
 import ru.lanwash.ui.map.washLogoPin
 
 private fun decodeLogoSource(context: Context, uri: Uri): Bitmap? {

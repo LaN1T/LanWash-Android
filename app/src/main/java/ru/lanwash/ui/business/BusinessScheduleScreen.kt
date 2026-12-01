@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun BusinessScheduleScreen(snapshot: AppSnapshot, repository: LanWashRepository, onMessage: (String) -> Unit,
-    initialWashId: String? = null, initialDay: String? = null, initialStaff: Boolean = false, onBack: (() -> Unit)? = null) {
+    initialWashId: String? = null, initialDay: String? = null, initialStaff: Boolean = false) {
     val scope = rememberCoroutineScope()
     val user = snapshot.currentUser ?: return
     val washes = snapshot.washes.filter { user.role != Role.EMPLOYEE || it.id == user.washId }
@@ -69,7 +69,7 @@ fun BusinessScheduleScreen(snapshot: AppSnapshot, repository: LanWashRepository,
 
     Column(Modifier.fillMaxSize()) {
         LwHeader(if (section == ScheduleSection.CLIENTS) "Расписание" else "График команды",
-            subtitle = if (section == ScheduleSection.CLIENTS) "Записи клиентов и загрузка постов" else "Кто и когда работает на этой неделе", onBack = onBack)
+            subtitle = if (section == ScheduleSection.CLIENTS) "Записи клиентов и загрузка постов" else "Кто и когда работает на этой неделе")
         LazyColumn(Modifier.weight(1f), contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 LwSegmented(listOf(ScheduleSection.CLIENTS to "Расписание", ScheduleSection.STAFF to "График"), section, { section = it })
@@ -238,7 +238,6 @@ private fun StaffWeek(employee: Employee, monday: LocalDate, availability: List<
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppointmentEditor(schedule: ScheduleResponse, appointment: Appointment?, day: LocalDate, repository: LanWashRepository, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -253,7 +252,6 @@ private fun AppointmentEditor(schedule: ScheduleResponse, appointment: Appointme
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var cancel by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
     val client = lookup?.user
     val readOnly = appointment != null && appointment.status != AppointmentStatus.EXPECTED
 
@@ -302,18 +300,12 @@ private fun AppointmentEditor(schedule: ScheduleResponse, appointment: Appointme
         schedule.services.filter { it.extra }.forEach { service ->
             LwSwitchRow("+ ${service.name} · ${money(service.price)}", service.id in extras, { checked -> extras = if (checked) extras + service.id else extras - service.id })
         }
-        LwSectionTitle("Дата и время")
-        Surface(onClick = { showTimePicker = true }, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LwIconTile(Icons.Rounded.Schedule, size = 44.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(day.format(DateTimeFormatter.ofPattern("d MMMM, EEEE", russian)), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("%02d:%02d".format(hour, minute), style = MaterialTheme.typography.headlineSmall)
-                }
-                Text("Изменить", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+        LwSectionTitle("Время")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items((8..21).toList(), key = { it }) { value -> LwChip(value.toString().padStart(2, '0'), value == hour, { hour = value }) }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf(0, 15, 30, 45), key = { it }) { value -> LwChip(value.toString().padStart(2, '0'), value == minute, { minute = value }) }
         }
         LwSectionTitle("Пост")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,28 +324,6 @@ private fun AppointmentEditor(schedule: ScheduleResponse, appointment: Appointme
             }
         }, Modifier.fillMaxWidth(), enabled = !busy && baseId.isNotBlank() && (appointment != null || (client != null && carId.isNotBlank())), loading = busy)
         if (appointment != null) LwButton("Отменить запись", { cancel = true }, Modifier.fillMaxWidth(), LwButtonStyle.DANGER, enabled = !busy)
-    }
-    if (showTimePicker) {
-        val timeState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text("Время записи") },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(day.format(DateTimeFormatter.ofPattern("d MMMM yyyy", russian)), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TimePicker(timeState, modifier = Modifier.padding(top = 12.dp))
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    hour = timeState.hour
-                    minute = timeState.minute
-                    showTimePicker = false
-                }) { Text("Готово") }
-            },
-            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Отмена") } },
-        )
     }
     if (cancel && appointment != null) {
         LwConfirmSheet("Отменить запись?", "Запись останется в отдельном списке отменённых.", "Отменить запись", {

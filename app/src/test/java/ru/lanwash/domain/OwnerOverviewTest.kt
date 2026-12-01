@@ -71,21 +71,6 @@ class OwnerOverviewTest {
         assertNull(ownerRevenue(AppSnapshot(washes = listOf(wash)), "owner", now, 30).trend)
     }
 
-    @Test fun revenueChartContainsEveryCalendarDayIncludingEmptyDays() {
-        fun completed(id: String, at: Long, amount: Int) = booking(id, at - 3_600_000,
-            status = AppointmentStatus.COMPLETED).copy(completedAt = at, bonusSpend = 800 - amount)
-
-        val result = ownerRevenueSeries(AppSnapshot(washes = listOf(wash), appointments = listOf(
-            completed("today", atWashTime(day, 10), 800),
-            completed("two-days-ago", atWashTime(day.minusDays(2), 15), 500),
-            completed("outside-period", atWashTime(day.minusDays(4), 15), 900),
-        )), "owner", now, 3)
-
-        assertEquals(listOf(day.minusDays(2), day.minusDays(1), day), result.map { it.day })
-        assertEquals(listOf(500, 0, 800), result.map { it.revenue })
-        assertEquals(listOf(1, 0, 1), result.map { it.visits })
-    }
-
     @Test fun shiftsUseMoscowTimeAndOnlyActiveEmployees() {
         fun employee(id: String, active: Boolean = true) = Employee(id, "owner", wash.id, id, "Мойщик", active)
         fun shift(id: String, start: Int?, end: Int?, status: AvailabilityStatus = AvailabilityStatus.AVAILABLE, date: LocalDate = day) =

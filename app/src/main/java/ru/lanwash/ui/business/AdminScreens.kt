@@ -37,7 +37,6 @@ import kotlinx.coroutines.withContext
 import ru.lanwash.BuildConfig
 import ru.lanwash.R
 import ru.lanwash.domain.*
-import ru.lanwash.data.media.decodeReceiptPhoto
 import ru.lanwash.ui.client.displayPhone
 import ru.lanwash.ui.components.*
 import ru.lanwash.ui.map.MapViewport
@@ -255,7 +254,7 @@ private fun PointPickerDialog(address: String, snapshot: AppSnapshot, initial: P
 @Composable
 private fun AdminPhoto(path: String, modifier: Modifier = Modifier) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, path) {
-        val file = ru.lanwash.data.media.MediaFiles.localPath(path)
+        val file = ru.lanwash.ui.components.MediaFiles.localPath(path)
         value = if (file == null) null else withContext(Dispatchers.IO) {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

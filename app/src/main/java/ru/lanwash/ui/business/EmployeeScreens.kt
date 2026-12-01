@@ -28,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.lanwash.R
 import ru.lanwash.domain.*
-import ru.lanwash.data.media.decodeReceiptPhoto
 import ru.lanwash.ui.client.RegistrationPlate
 import ru.lanwash.ui.components.*
 import ru.lanwash.ui.theme.extendedColors
@@ -342,7 +341,7 @@ private data class ReceiptPhotoState(val bitmap: Bitmap? = null, val loading: Bo
 private fun ReceiptPhoto(path: String) {
     val state by produceState(initialValue = ReceiptPhotoState(), key1 = path) {
         value = withContext(Dispatchers.IO) {
-            val file = ru.lanwash.data.media.MediaFiles.localPath(path)
+            val file = ru.lanwash.ui.components.MediaFiles.localPath(path)
             ReceiptPhotoState(bitmap = file?.let { runCatching { decodeReceiptPhoto(it) }.getOrNull() }, loading = false)
         }
     }

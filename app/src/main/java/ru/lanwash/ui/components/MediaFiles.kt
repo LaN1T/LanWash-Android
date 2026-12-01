@@ -1,4 +1,4 @@
-package ru.lanwash.data.media
+package ru.lanwash.ui.components
 
 /**
  * Фото в моделях — `media:<id>` на сервере или путь к только что выбранному файлу на устройстве (до отправки).

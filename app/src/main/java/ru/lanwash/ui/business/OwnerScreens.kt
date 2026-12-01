@@ -79,16 +79,16 @@ fun OwnerScreen(
     when (section) {
         OwnerSection.OVERVIEW -> OwnerOverviewScreen(snapshot, ownerId, washes, repository, onSection, onOpenSchedule)
         OwnerSection.MANAGEMENT -> OwnerManagement(onSection)
-        OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection, onBack,
+        OwnerSection.WASHES -> OwnerWashes(snapshot, ownerId, washes, loading, error, onAddWash, onSection,
             onAddService, onActivateNetwork, onCreateInvoice, onMessage, onUpdateWashProfile, onRemoveWashCover, onUpdateServiceInfo)
         OwnerSection.LOYALTY -> OwnerLoyalty(snapshot.rulesFor(ownerId), snapshot.subscriptionPlans.filter { it.ownerId == ownerId }, loading, error, onBack,
             onSavePlan) { cashback, spend, days -> onLoyaltyUpdate(cashback, spend, days) {} }
         OwnerSection.TEAM -> OwnerTeam(snapshot, ownerId, washes, loading, error, onBack, onAddEmployee, onEmployeeActive)
-        OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection, onBack)
+        OwnerSection.CLIENTS -> OwnerClients(snapshot, ownerId, washes, onSection)
         OwnerSection.JOURNAL -> OwnerJournal(snapshot, ownerId, onBack, onExport, loadOlderOperations)
         OwnerSection.BRANDING -> OwnerBrandingScreen(onBack, onMessage)
-        OwnerSection.EVENTS -> OwnerEngagementScreen(snapshot, repository, true, onMessage, onBack)
-        OwnerSection.REVIEWS -> OwnerEngagementScreen(snapshot, repository, false, onMessage, onBack)
+        OwnerSection.EVENTS -> OwnerEngagementScreen(snapshot, repository, true, onMessage)
+        OwnerSection.REVIEWS -> OwnerEngagementScreen(snapshot, repository, false, onMessage)
     }
 }
 
@@ -108,6 +108,12 @@ private fun OwnerManagement(onSection: (OwnerSection) -> Unit) {
     }
 }
 
+// ---------------------------- Обзор ----------------------------
+
+@Composable
+internal fun ManageRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+    LwListRow(title, subtitle = subtitle, icon = icon, onClick = onClick)
+
 // ---------------------------- Мойки ----------------------------
 
 @Composable
@@ -119,7 +125,6 @@ private fun OwnerWashes(
     error: String?,
     onAddWash: () -> Unit,
     onSection: (OwnerSection) -> Unit,
-    onBack: () -> Unit,
     onAddService: (String, String, String, Int, Int, Boolean, () -> Unit) -> Unit,
     onActivateNetwork: (String, () -> Unit) -> Unit,
     onCreateInvoice: (NetworkPeriod, (NetworkInvoice) -> Unit) -> Unit,
@@ -145,7 +150,7 @@ private fun OwnerWashes(
     val network = snapshot.networks.find { it.ownerId == ownerId && it.isActiveAt(System.currentTimeMillis()) }
     val publishedCount = washes.count { it.published }
     Column(Modifier.fillMaxSize()) {
-        LwHeader(stringResource(R.string.business_washes), subtitle = stringResource(R.string.business_washes_description), onBack = onBack,
+        LwHeader(stringResource(R.string.business_washes), subtitle = stringResource(R.string.business_washes_description),
             actions = { LwIconButton(Icons.Rounded.Add, stringResource(R.string.business_add_wash), onAddWash, container = MaterialTheme.colorScheme.primary, tint = MaterialTheme.colorScheme.onPrimary) })
         LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (washes.isEmpty()) item { LwEmptyState(Icons.Rounded.LocalCarWash, stringResource(R.string.business_no_washes), action = stringResource(R.string.business_add_wash), onAction = onAddWash) }
@@ -522,7 +527,7 @@ private fun EmployeeSheet(washes: List<Wash>, loading: Boolean, error: String?, 
 // ---------------------------- Клиенты ----------------------------
 
 @Composable
-private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit, onBack: () -> Unit) {
+private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wash>, onSection: (OwnerSection) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val now = rememberAppNow()
     val minute = now / 60_000
@@ -539,7 +544,7 @@ private fun OwnerClients(snapshot: AppSnapshot, ownerId: String, washes: List<Wa
     }
     val visible = rows.filter { query.isBlank() || it.user.name.contains(query, true) || it.user.phone.contains(query.filter(Char::isDigit).ifBlank { query }) }
     Column(Modifier.fillMaxSize()) {
-        LwHeader(stringResource(R.string.business_clients), subtitle = stringResource(R.string.business_clients_count, rows.size), onBack = onBack)
+        LwHeader(stringResource(R.string.business_clients), subtitle = stringResource(R.string.business_clients_count, rows.size))
         LazyColumn(Modifier.weight(1f), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 LwCard(onClick = { onSection(OwnerSection.LOYALTY) }, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
