@@ -6,6 +6,7 @@
 
 | Что | Где | Формат |
 | --- | --- | --- |
+| Архитектура приложений, слоёв и CI/CD | [ARCHITECTURE.md](ARCHITECTURE.md) | схема и правила пакетов |
 | User stories с критериями приёмки | [user-stories/](user-stories/) | Gherkin, `# language: ru`, по одной истории на файл |
 | User flows | [user-flows/](user-flows/) | PlantUML-диаграммы активности (`.puml`) и отрисованные `.png` рядом |
 | Трассировка US → сценарии → UF → код → проверка | [TRACEABILITY.md](TRACEABILITY.md) | таблица |

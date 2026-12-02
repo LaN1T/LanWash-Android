@@ -1,0 +1,35 @@
+@startuml UF-23.2-network-payment
+' Сгенерировано docs/tools/build_docs.py из docs/tools/stories.py — правьте источник.
+skinparam defaultFontName Arial
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam ActivityBackgroundColor #EEF3FD
+skinparam ActivityBorderColor #2364E4
+skinparam ActivityDiamondBackgroundColor #FFF6E5
+skinparam ActivityDiamondBorderColor #C77800
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #F5F6F8
+skinparam NoteBorderColor #9AA3B2
+title UF-23.2 · Владелец: мойки, услуги и сеть
+|Владелец|
+start
+floating note left: **Предусловия**\nсм. US-23
+:«Активировать сеть» → название;
+|Система|
+if (Опубликованных моек ≥ 2?) then (нет)
+  :«Для сети нужны хотя бы две мойки»;
+  stop
+else (да)
+  :Создать или вернуть незавершённый платёж;
+  :Открыть страницу провайдера;
+endif
+|Владелец|
+:Оплачивает или отменяет;
+|Система|
+if (Оплата подтверждена провайдером?) then (да)
+  :Активировать сеть ровно один раз;
+else (нет)
+  :Сеть не активирована;
+endif
+stop
+@enduml

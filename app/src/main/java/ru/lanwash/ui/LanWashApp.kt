@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import ru.lanwash.Edition
 import ru.lanwash.R
 import ru.lanwash.domain.*
+import ru.lanwash.data.media.saveReceiptWithPhoto
 import ru.lanwash.notifications.VisitReminder
 import ru.lanwash.ui.auth.AuthScreen
 import ru.lanwash.ui.business.*
@@ -450,8 +451,10 @@ private fun SignedInApp(state: AppSnapshot, vm: AppViewModel, error: String?, lo
                 }
                 composable("dashboard") { ownerContent(OwnerSection.OVERVIEW) }
                 composable("schedule?wash={wash}&day={day}&staff={staff}") { e ->
+                    val openedFromOverview = e.arguments?.getString("wash") != null || e.arguments?.getString("day") != null || e.arguments?.getString("staff") != null
                     BusinessScheduleScreen(state, vm.backend, notify, initialWashId = e.arguments?.getString("wash"),
-                        initialDay = e.arguments?.getString("day"), initialStaff = e.arguments?.getString("staff") == "true")
+                        initialDay = e.arguments?.getString("day"), initialStaff = e.arguments?.getString("staff") == "true",
+                        onBack = if (openedFromOverview) ({ nav.popBackStack() }) else null)
                 }
                 composable("invoices") { AdminInvoicesScreen(state, vm.backend, notify) }
                 composable("manage") { ownerContent(OwnerSection.MANAGEMENT) }

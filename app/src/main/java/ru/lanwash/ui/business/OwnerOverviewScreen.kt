@@ -1,6 +1,7 @@
 package ru.lanwash.ui.business
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,7 +18,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,8 +51,8 @@ fun OwnerOverviewScreen(
     val washDays = remember(snapshot, minute) { washes.map { wash -> wash to ownerWashDay(snapshot, wash.id, now) } }
     val upcoming = remember(washDays) { washDays.flatMap { (wash, day) -> day.upcoming.map { Triple(wash, it, snapshot.users.find { user -> user.id == it.userId }?.name?.trim().orEmpty()) } }.sortedBy { it.second.startAt } }
     val revenue = remember(snapshot, ownerId, minute, period) { ownerRevenue(snapshot, ownerId, now, period) }
+    val revenueSeries = remember(snapshot, ownerId, minute, period) { ownerRevenueSeries(snapshot, ownerId, now, period) }
     val network = snapshot.networks.find { it.ownerId == ownerId && it.isActiveAt(now) }
-    val userName = snapshot.currentUser?.name?.substringBefore(' ').orEmpty()
     val topServices = remember(snapshot, washes) {
         val washIds = washes.map { it.id }.toSet()
         snapshot.appointments.filter { it.status == AppointmentStatus.COMPLETED && it.washId in washIds }
@@ -57,7 +65,7 @@ fun OwnerOverviewScreen(
     val operations = snapshot.operations.filter { it.ownerId == ownerId }.sortedByDescending { it.createdAt }.take(5)
 
     Column(Modifier.fillMaxSize()) {
-        LwHeader("Добрый день${if (userName.isNotBlank()) ", $userName" else ""}",
+        LwHeader("Обзор дня",
             subtitle = "${network?.let { "Сеть «${it.name}»" } ?: "${washes.size} ${plural(washes.size, "мойка", "мойки", "моек")}"} · ${dateText(now)}")
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -91,6 +99,7 @@ fun OwnerOverviewScreen(
                         else -> "Оплат за этот период пока нет"
                     }, style = MaterialTheme.typography.bodySmall,
                         color = if (revenue.trend != null && revenue.trend < 0) MaterialTheme.extendedColors.warning else MaterialTheme.extendedColors.success)
+                    RevenueChart(revenueSeries)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         OverviewSmallStat(revenue.visits.toString(), plural(revenue.visits, "визит", "визита", "визитов"), Modifier.weight(1f))
                         OverviewSmallStat(money(revenue.averageCheck), "средний чек", Modifier.weight(1.3f))
@@ -180,13 +189,50 @@ fun OwnerOverviewScreen(
                     }
                 }
             }
-            item { LwSectionTitle("Управление") }
-            item {
-                LwGroup {
-                    ManageRow("Управление", "Мойки, клиенты, команда и настройки", Icons.Rounded.Settings) { onSection(OwnerSection.MANAGEMENT) }
-                    LwDivider()
-                    ManageRow("Журнал", "Операции и история визитов", Icons.AutoMirrored.Rounded.ListAlt) { onSection(OwnerSection.JOURNAL) }
-                }
+        }
+    }
+}
+
+@Composable
+private fun RevenueChart(points: List<OwnerRevenuePoint>) {
+    if (points.isEmpty()) return
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val description = "Выручка по дням: " + points.joinToString { "${it.day.dayOfMonth}.${it.day.monthValue} — ${money(it.revenue)}" }
+    Canvas(Modifier.fillMaxWidth().height(142.dp).semantics { contentDescription = description }) {
+        val left = 4.dp.toPx()
+        val right = size.width - 4.dp.toPx()
+        val top = 10.dp.toPx()
+        val bottom = size.height - 12.dp.toPx()
+        repeat(3) { index ->
+            val y = top + (bottom - top) * index / 2
+            drawLine(gridColor, androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(right, y), 1.dp.toPx())
+        }
+        val maximum = points.maxOf { it.revenue }.coerceAtLeast(1)
+        val coordinates = points.mapIndexed { index, point ->
+            val x = if (points.size == 1) (left + right) / 2 else left + (right - left) * index / (points.size - 1)
+            val y = bottom - (bottom - top) * point.revenue / maximum
+            androidx.compose.ui.geometry.Offset(x, y)
+        }
+        val line = Path().apply {
+            coordinates.forEachIndexed { index, point -> if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) }
+        }
+        val area = Path().apply {
+            addPath(line)
+            lineTo(coordinates.last().x, bottom)
+            lineTo(coordinates.first().x, bottom)
+            close()
+        }
+        drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = .22f), lineColor.copy(alpha = 0f)), startY = top, endY = bottom))
+        drawPath(line, lineColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        coordinates.forEach { point -> drawCircle(lineColor, radius = 3.dp.toPx(), center = point) }
+    }
+    val labelIndices = if (points.size <= 7) points.indices.toSet() else setOf(0, points.lastIndex / 2, points.lastIndex)
+    Row(Modifier.fillMaxWidth()) {
+        points.forEachIndexed { index, point ->
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                if (index in labelIndices) Text(point.day.format(java.time.format.DateTimeFormatter.ofPattern(if (points.size <= 7) "EE dd" else "dd.MM", russian)),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
     }

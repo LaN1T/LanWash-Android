@@ -1,4 +1,0 @@
-761003ed97882ca107d81efae7166a6e0099a093aeeeb63c091d14f7be285bb9  lanwash-1.5.0-client.apk
-a4d046c86e376c8b8fd9d87897db5ae6bdee4f0a191013a412057ae29405bbc0  lanwash-1.5.0-client.aab
-dd8d9ea78f8724a7b3fae92e652ea6e3fe0c460a8b7a332faabf31afe959e365  lanwash-1.5.0-business.apk
-9550456b92f537f2f24ea0b9e36f68de1f48e5764ec7ffed94b6bf4b96150ece  lanwash-1.5.0-business.aab

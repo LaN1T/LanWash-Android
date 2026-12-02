@@ -15,7 +15,7 @@ import ru.lanwash.domain.*
 import ru.lanwash.ui.components.*
 
 @Composable
-fun OwnerEngagementScreen(snapshot: AppSnapshot, repository: LanWashRepository, showEvents: Boolean, onMessage: (String) -> Unit) {
+fun OwnerEngagementScreen(snapshot: AppSnapshot, repository: LanWashRepository, showEvents: Boolean, onMessage: (String) -> Unit, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var events by remember(showEvents) { mutableStateOf(showEvents) }
     var reviews by remember { mutableStateOf<List<Review>>(emptyList()) }
@@ -37,7 +37,7 @@ fun OwnerEngagementScreen(snapshot: AppSnapshot, repository: LanWashRepository, 
     val visibleReviews = if (unansweredOnly) unanswered else reviews
 
     Column(Modifier.fillMaxSize()) {
-        LwHeader(if (events) "События" else "Отзывы", subtitle = if (events) "Задачи, записи и сроки по вашей сети" else "Оценки клиентов и публичные ответы владельца")
+        LwHeader(if (events) "События" else "Отзывы", subtitle = if (events) "Задачи, записи и сроки по вашей сети" else "Оценки клиентов и публичные ответы владельца", onBack = onBack)
         LazyColumn(Modifier.weight(1f), contentPadding = screenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { LwSegmented(listOf(true to "События", false to "Отзывы"), events, { events = it }) }
             item { LwErrorText(error) }

@@ -64,6 +64,25 @@ fun ownerRevenue(snapshot: AppSnapshot, ownerId: String, now: Long, period: Int)
         current.size, previous.size, if (paidVisits > 0) revenue / paidVisits else 0, current.map { it.userId }.distinct().size)
 }
 
+data class OwnerRevenuePoint(
+    val day: LocalDate,
+    val revenue: Int,
+    val visits: Int,
+)
+
+fun ownerRevenueSeries(snapshot: AppSnapshot, ownerId: String, now: Long, period: Int): List<OwnerRevenuePoint> {
+    val today = localWashDate(now)
+    val firstDay = today.minusDays((period - 1).toLong())
+    val visits = snapshot.completedVisits().filter { visit ->
+        visit.ownerId == ownerId && localWashDate(visit.completedAt) in firstDay..today
+    }
+    return (0 until period).map { offset ->
+        val day = firstDay.plusDays(offset.toLong())
+        val daily = visits.filter { localWashDate(it.completedAt) == day }
+        OwnerRevenuePoint(day, daily.sumOf { it.moneyPaid }, daily.size)
+    }
+}
+
 data class StaffShiftSummary(
     val working: List<Employee>,
     val later: List<Employee>,

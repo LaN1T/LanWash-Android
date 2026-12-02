@@ -1,4 +1,4 @@
-package ru.lanwash.ui.components
+package ru.lanwash.data.media
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

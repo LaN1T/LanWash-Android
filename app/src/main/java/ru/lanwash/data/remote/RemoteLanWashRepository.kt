@@ -42,9 +42,9 @@ import ru.lanwash.Edition
 import ru.lanwash.data.SnapshotCache
 import ru.lanwash.data.SettingsStore
 import ru.lanwash.domain.*
-import ru.lanwash.ui.components.MediaFiles
-import ru.lanwash.ui.components.UploadPhotos
-import ru.lanwash.ui.components.writeUploadJpeg
+import ru.lanwash.data.media.MediaFiles
+import ru.lanwash.data.media.UploadPhotos
+import ru.lanwash.data.media.writeUploadJpeg
 
 @Serializable
 private data class LoginResponse(val token: String? = null, val user: User? = null, val accounts: List<User> = emptyList())

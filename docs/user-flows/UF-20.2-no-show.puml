@@ -10,13 +10,13 @@ skinparam ActivityDiamondBorderColor #C77800
 skinparam SwimlaneTitleFontStyle bold
 skinparam NoteBackgroundColor #F5F6F8
 skinparam NoteBorderColor #9AA3B2
-title UF-20.2 · Кассир: записи на сегодня, QR и подтверждение оплаты
+title UF-20.2 · Кассир: записи, заезд, QR и подтверждение оплаты
 |Система|
 start
 floating note left: **Предусловия**\nсм. US-20
-:Каждые 15 с и при запуске;
-:Найти ожидающие записи прошлых дней (Москва);
-if (Есть такие?) then (да)
+:Фоновое обслуживание и операции;
+:Найти ожидающие записи без отметки заезда;
+if (Прошло более 20 минут после начала?) then (да)
   :Статус «Отменено» (неявка),\nрезерв бонусов и абонемента снят;
 else (нет)
 endif

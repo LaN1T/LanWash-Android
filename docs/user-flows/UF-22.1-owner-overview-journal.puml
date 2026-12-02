@@ -10,7 +10,7 @@ skinparam ActivityDiamondBorderColor #C77800
 skinparam SwimlaneTitleFontStyle bold
 skinparam NoteBackgroundColor #F5F6F8
 skinparam NoteBorderColor #9AA3B2
-title UF-22.1 · Владелец: обзор, журнал и экспорт CSV
+title UF-22.1 · Владелец: обзор, клиенты, журнал и экспорт CSV
 |Владелец|
 start
 floating note left: **Предусловия**\n• владелец сети «Чистый город»
