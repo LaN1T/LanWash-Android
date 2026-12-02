@@ -15,10 +15,6 @@
     <string name="client_register_subtitle">Один аккаунт для записей, автомобилей и бонусов.</string>
     <string name="client_name">Имя</string>
     <string name="client_register">Зарегистрироваться</string>
-    <string name="client_role_customer">Клиент</string>
-    <string name="client_role_owner">Владелец</string>
-    <string name="client_role_employee">Сотрудник</string>
-    <string name="client_role_admin">Администратор</string>
     <string name="client_loading">Подождите…</string>
     <string name="client_password_empty">Придумайте пароль</string>
     <string name="client_password_weak">Слабый пароль</string>

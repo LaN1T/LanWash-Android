@@ -230,7 +230,8 @@ fun WashMap(
     // а клиенту нужна всегда одна и та же красная точка, как в Яндекс Картах.
     val userCollection = remember(mapView) { mapView.mapWindow.map.mapObjects.addCollection() }
     val userMark = remember(userCollection, userLocationPin) {
-        userCollection.addPlacemark(Point(MOSCOW_LATITUDE, MOSCOW_LONGITUDE)).apply {
+        userCollection.addPlacemark().apply {
+            geometry = Point(MOSCOW_LATITUDE, MOSCOW_LONGITUDE)
             setIcon(ImageProvider.fromBitmap(userLocationPin))
             setIconStyle(IconStyle().setAnchor(PointF(0.5f, 0.5f)))
             zIndex = 20f
@@ -279,7 +280,8 @@ fun WashMap(
                 val icon = if (logo == null) pins[if (marker.selected) 2 else if (marker.favorite) 1 else 0] else logoPins.getOrPut("${marker.logoPath}:${marker.selected}:${marker.favorite}") {
                     washLogoPin(logo, sizeDp, context.resources.displayMetrics.density, marker.selected)
                 }
-                markerCollection.addPlacemark(Point(marker.latitude, marker.longitude)).apply {
+                markerCollection.addPlacemark().apply {
+                    geometry = Point(marker.latitude, marker.longitude)
                     setIcon(ImageProvider.fromBitmap(icon))
                     setIconStyle(IconStyle().setAnchor(PointF(0.5f, 0.5f)))
                     zIndex = if (marker.selected) 10f else 0f

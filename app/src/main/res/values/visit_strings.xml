@@ -36,12 +36,6 @@
     <string name="employee_password_hidden">Сотрудник сменил выданный пароль</string>
     <string name="ui_done">Готово</string>
 
-    <!-- Обзор владельца -->
-    <string name="overview_wash_now">Свободно %1$d из %2$d · в боксах: %3$d · записей до конца дня: %4$d</string>
-    <string name="overview_chart_empty">Визитов за неделю пока нет. График заполнится после первых оплат.</string>
-    <string name="overview_post_in_box">в боксе</string>
-    <string name="overview_post_booked">по записи</string>
-    <string name="overview_post_free">свободен</string>
 
     <!-- Касса: заезд в бокс и неявка -->
     <string name="arrival_mark">Заехал в бокс</string>

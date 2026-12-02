@@ -6,8 +6,6 @@
     <string name="business_clients">Клиенты</string>
     <string name="business_journal">Журнал операций</string>
     <string name="business_visits">Посещения</string>
-    <string name="business_chart_accessibility">Всего посещений: %1$d. Максимум за день: %2$d.</string>
-    <string name="business_expected_bookings">Ожидаемые записи</string>
     <string name="business_management">Управление</string>
     <string name="business_management_subtitle">Мойки, клиенты, лояльность и материалы</string>
     <string name="business_clients_description">База, посещения, бонусы и абонементы клиентов</string>
@@ -130,10 +128,6 @@
     <string name="business_apply_cover_add">Добавить фото шапки</string>
     <string name="business_apply_cover_change">Заменить фото шапки</string>
     <string name="business_edit_profile">Редактировать профиль</string>
-    <string name="business_revenue_7d">Выручка · 7 дней</string>
-    <string name="business_week_chart">Визиты по дням</string>
-    <string name="business_top_services">Популярные услуги</string>
-    <string name="business_top_service_value">%1$d · %2$d%%</string>
     <string name="business_hours_title">Время работы</string>
     <string name="business_hours_round_clock">Круглосуточно</string>
     <string name="business_hours_from">с (ЧЧ:ММ)</string>
@@ -160,7 +154,6 @@
     <string name="business_network_invoice_email">Запросить реквизиты</string>
     <string name="business_network_invoice_email_error">Не удалось открыть почтовое приложение. Напишите на support@lanwash.ru.</string>
     <string name="business_network_active">Сеть «%1$s» · %2$d моек</string>
-    <string name="business_network_active_subtitle">Сеть «%1$s»</string>
     <string name="cover_crop_title">Кадрирование шапки</string>
     <string name="business_branding">Брендирование</string>
     <string name="business_branding_subtitle">Готовые листовки с QR на клиентское приложение</string>

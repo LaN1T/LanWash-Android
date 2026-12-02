@@ -37,6 +37,13 @@
 - Для каждого приложения подготовлен отдельный текст обновления 1.5.3 в `docs/rustore/WHATS-NEW-*.txt`; Release workflow берёт описание из этих файлов.
 - CI кэширует Android-образы Robolectric и загружает их через `scripts/prepare-robolectric.sh` с повторными попытками; это устраняет сетевые сбои `MavenArtifactFetcher` на чистых runners.
 
+## Очистка проекта
+
+- Удалены неиспользуемые строковые ресурсы и дублирующая иконка `avatar-business-512.png` (основная — `icon-512-business.png`).
+- Локальные `app/build` и корневой `build` удалены вместе с временными скриншотами; в `artifacts/releases/` оставлены только APK/AAB 1.5.3 и их контрольные суммы.
+- Устаревшие вызовы MapKit `addPlacemark(point)` заменены на `addPlacemark()` с назначением `geometry`.
+- Резервная ветка `backup/before-daily-history-2026-12-02` сохранена.
+
 ## Изменения 1.5.3
 
 - Android Business: главный экран называется «Обзор дня»; нижний дублирующий блок «Управление» удалён.

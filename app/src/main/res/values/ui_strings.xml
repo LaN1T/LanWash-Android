@@ -18,7 +18,6 @@
     <string name="ui_more">Больше</string>
     <string name="ui_saved">Сохранено</string>
     <string name="ui_route">Маршрут</string>
-    <string name="ui_now">Сейчас</string>
     <string name="ui_later">Дальше</string>
     <string name="ui_when">Когда</string>
     <string name="ui_until">до %1$s</string>
@@ -169,12 +168,6 @@
     <string name="ui_reject_receipt_title">Отклонить чек?</string>
     <string name="ui_reject_receipt_body">%1$s увидит, что чек отклонён, и сможет отправить его снова с фото.</string>
 
-    <!-- Владелец -->
-    <string name="ui_hello">Добрый день, %1$s</string>
-    <string name="ui_owner_washes_count">%1$d %2$s</string>
-    <string name="ui_average_check">Средний чек %1$s</string>
-    <string name="ui_visits_total">Всего %1$d</string>
-    <string name="ui_revenue_30d">Выручка за 30 дней</string>
     <string name="ui_posts_short">Постов: %1$d</string>
     <string name="ui_service_hidden">Скрыта от клиентов</string>
     <string name="ui_service_main">Основная</string>
