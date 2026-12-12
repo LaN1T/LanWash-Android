@@ -1,6 +1,6 @@
 # Проверка
 
-Обновлено: 2 декабря 2026 года.
+Обновлено: 12 декабря 2026 года.
 
 ## Автоматические проверки
 
@@ -39,6 +39,16 @@ Web: `pnpm test` — 44 теста, `pnpm build` успешен, `pnpm audit --a
 Release APK/AAB клиента и бизнеса собраны с `LANWASH_API_URL=https://lanwash.ru`. `aapt2 dump badging` подтверждает для обоих APK `versionCode=8`, `versionName=1.5.3`. Контрольные суммы — `artifacts/releases/SHA256SUMS-1.5.3.txt`.
 
 После переноса медиаобработки в `data.media` повторно выполнены `./scripts/check.sh` и все четыре release-сборки: успешно, прежние 106/111 unit-тестов и Lint проходят. Проверено отсутствие импортов `data → ui`. YAML Release workflow разобран программно: matrix содержит client и business, `max-parallel=1`, для каждого задан собственный файл текста обновления.
+
+## Дополнение к выпуску 1.5.3 — 12 декабря
+
+`VisitPaymentStatusTest` сначала не компилировался из-за отсутствия `appointmentPaymentLabel`, после реализации все три проверки прошли. Тесты фиксируют подписи для активной, завершённой и отменённой записи. В UI оплата визита указана только на кассе; у отменённых записей нет суммы, списания бонусов или кешбэк.
+
+Финальный `./scripts/check.sh` успешен: client 109 unit-тестов, business 114, падений и пропусков нет, Lint обоих приложений 0 ошибок. Собран `artifacts/releases/lanwash-client-1.5.3-qa.apk`; `aapt2 dump badging` подтверждает `ru.lanwash.app.qa`, `versionCode=8`, `versionName=1.5.3`. После первой установки обнаружен debug-адрес `10.0.2.2`; QA пересобрана с `API_URL=https://lanwash.ru` и обновлена на телефоне. SHA-256 текущего APK: `c44042ff43481bcc49227113dcbfb7b3551b5fa98832c39a4fb8b2ee36d174e2`.
+
+QA-APK установлен и запущен на физическом Samsung SM-A176B (`R9AT1FX0UC6`). Экран входа подтверждён снимком `artifacts/releases/qa-phone-online.png`. После уточнений пользователя градиент сокращён до 28 dp: затухание начинается с самого верха и заканчивается у верхней кромки поиска; карта визуально проверена снимком `artifacts/releases/qa-shortest-gradient.png`, результат одобрен пользователем. Карточки записей визуально на телефоне не проверены. Эмулятор не запускался.
+
+Production APK и AAB обоих приложений собраны с `LANWASH_API_URL=https://lanwash.ru`, `versionName=1.5.3`, `versionCode=146`. `aapt2` подтверждает пакеты `ru.lanwash.app` и `ru.lanwash.business`, названия «LanWash» и «LanWash Бизнес». APK подписаны ожидаемым сертификатом LanWash, оба AAB прошли `jarsigner -verify`. Release workflow использует существующие файлы `WHATS-NEW-CLIENT.txt` и `WHATS-NEW-BUSINESS.txt`; API-ключ RuStore имеет доступ к обоим приложениям. Результат отправки на модерацию фиксируется после завершения GitHub Actions.
 
 ## Очистка проекта
 

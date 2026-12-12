@@ -32,9 +32,11 @@
     <string name="client_car_section">Автомобиль</string>
     <string name="client_service_section">Услуга</string>
     <string name="client_extra_section">Дополнительно</string>
-    <string name="client_pay_at_wash">К оплате на месте</string>
+    <string name="client_pay_at_wash">К оплате на кассе</string>
+    <string name="client_payment_status">Оплата</string>
+    <string name="client_payment_not_made">Не проводилась</string>
     <string name="client_booking_reminder">Напомним за 2 часа до визита. Запись сохранена в вашем аккаунте.</string>
-    <string name="client_booking_payment_note">Итоговую сумму и доступные бонусы подтвердит сотрудник на мойке.</string>
+    <string name="client_booking_payment_note">Итоговую сумму и доступные бонусы подтвердит сотрудник на кассе.</string>
     <string name="client_booking_success">Вы записаны</string>
     <string name="client_show_qr">Показать QR для кассы</string>
     <string name="client_my_bookings">Мои записи</string>
@@ -117,9 +119,9 @@
     <string name="client_receipt_photo_change">Заменить фото</string>
     <string name="client_receipt_photo_attached">Фото чека прикреплено</string>
     <string name="client_receipt_photo_remove">Убрать фото</string>
-    <string name="client_subscription_pay">Оплатить абонементом</string>
+    <string name="client_subscription_pay">Использовать абонемент</string>
     <string name="client_subscription_paid">По абонементу</string>
-    <string name="client_subscription_pay_at_wash">Перейти к оплате на месте</string>
+    <string name="client_subscription_pay_at_wash">Выбрать оплату на кассе</string>
     <string name="client_subscription_pay_title">Выберите абонемент</string>
     <string name="client_subscription_payment">Способ оплаты</string>
     <string name="client_subscription_conditions">Абонемент покрывает одну основную услугу без дополнительных, не дороже суммы, указанной в абонементе.</string>

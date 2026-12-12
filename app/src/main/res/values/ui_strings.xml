@@ -79,7 +79,7 @@
 
     <!-- Запись -->
     <string name="ui_book_step_what">Что и когда</string>
-    <string name="ui_book_step_check">Проверка и оплата</string>
+    <string name="ui_book_step_check">Проверка записи</string>
     <string name="ui_book_subtitle">%1$s · шаг %2$d из 2</string>
     <string name="ui_add_car_short">Ещё машина</string>
     <string name="ui_today_short">Сегодня</string>
@@ -107,13 +107,13 @@
     <string name="ui_cancel_title">Отменить запись — %1$s?</string>
     <string name="ui_cancel_bonus_back">%1$s вернутся в кошелёк.</string>
     <string name="ui_booking_cancelled">Запись отменена — окно свободно для других</string>
-    <string name="ui_at_wash">на месте</string>
-    <string name="ui_details_and_payment">Детали и оплата</string>
+    <string name="ui_at_wash">на кассе</string>
+    <string name="ui_details_and_payment">Детали записи</string>
     <string name="ui_subscription_short">Абонемент</string>
     <string name="ui_repeat">Повторить</string>
     <string name="ui_repeat_booking">Записаться снова</string>
-    <string name="ui_paid">Оплачено</string>
-    <string name="ui_subscription_not_eligible">Абонемент покрывает одну основную услугу без дополнительных и до своей суммы — для этой записи оплата на месте.</string>
+    <string name="ui_paid">Оплачено на кассе</string>
+    <string name="ui_subscription_not_eligible">Абонемент покрывает одну основную услугу без дополнительных и до своей суммы — для этой записи оплата на кассе.</string>
 
     <!-- Кошелёк -->
     <string name="ui_wallet_subtitle">Бонусы копятся в каждой сети отдельно</string>

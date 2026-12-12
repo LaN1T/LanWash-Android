@@ -311,6 +311,12 @@ private fun HistoryRow(snapshot: AppSnapshot, entry: HistoryEntry, onOpen: () ->
     }
 }
 
+internal fun appointmentPaymentLabel(status: AppointmentStatus): Int? = when (status) {
+    AppointmentStatus.EXPECTED -> R.string.client_pay_at_wash
+    AppointmentStatus.COMPLETED -> R.string.ui_paid
+    AppointmentStatus.CANCELLED -> null
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppointmentSheet(
@@ -354,11 +360,16 @@ private fun AppointmentSheet(
         LwCard(color = MaterialTheme.colorScheme.surfaceContainer, spacing = 8.dp) {
             bookedServices(snapshot, appointment).forEach { LwKeyValue(it.name, money(it.price)) }
             val spent = quote?.bonusSpend ?: appointment.bonusSpend
-            if (spent > 0) LwKeyValue(stringResource(R.string.ui_paid_with_bonuses), "−" + number(spent), valueColor = MaterialTheme.extendedColors.success)
+            if (spent > 0 && appointment.status != AppointmentStatus.CANCELLED) LwKeyValue(stringResource(R.string.ui_paid_with_bonuses), "−" + number(spent), valueColor = MaterialTheme.extendedColors.success)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (appointment.subscriptionId != null) LwKeyValue(stringResource(R.string.client_subscription_payment), stringResource(R.string.client_subscription_paid), emphasized = true)
-            else LwKeyValue(stringResource(if (expected) R.string.client_pay_at_wash else R.string.ui_paid), money(quote?.moneyPaid ?: appointment.moneyPaid), emphasized = true)
-            if (!expected && appointment.cashback > 0) LwStatus("+" + bonuses(appointment.cashback), Tone.SUCCESS, icon = Icons.Rounded.AutoAwesome)
+            when {
+                appointment.status == AppointmentStatus.CANCELLED -> LwKeyValue(stringResource(R.string.client_payment_status), stringResource(R.string.client_payment_not_made), emphasized = true)
+                appointment.subscriptionId != null -> LwKeyValue(stringResource(R.string.client_subscription_payment), stringResource(R.string.client_subscription_paid), emphasized = true)
+                else -> appointmentPaymentLabel(appointment.status)?.let { label ->
+                    LwKeyValue(stringResource(label), money(quote?.moneyPaid ?: appointment.moneyPaid), emphasized = true)
+                }
+            }
+            if (appointment.status == AppointmentStatus.COMPLETED && appointment.cashback > 0) LwStatus("+" + bonuses(appointment.cashback), Tone.SUCCESS, icon = Icons.Rounded.AutoAwesome)
         }
         if (expected) {
             when {

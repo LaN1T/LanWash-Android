@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -202,9 +204,19 @@ fun MapScreen(
             }
         }
 
+        if (!listMode && mapAvailable) {
+            val background = MaterialTheme.colorScheme.background
+            Box(Modifier.fillMaxWidth().height(28.dp).background(
+                Brush.verticalGradient(
+                    0f to background.copy(alpha = .96f),
+                    .45f to background.copy(alpha = .48f),
+                    1f to Color.Transparent,
+                )))
+        }
+
         // Верхний слой: поиск, фильтры и ближайшая запись — одинаково над картой и над списком.
         Column(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
-            .background(if (listMode || !mapAvailable) MaterialTheme.colorScheme.background else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (listMode || !mapAvailable) MaterialTheme.colorScheme.background else Color.Transparent)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SearchPill(query, { query = it }, Modifier.weight(1f))
